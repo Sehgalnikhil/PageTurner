@@ -354,7 +354,7 @@ const BookSpineShelf = ({ books = [], onSelectBook }) => {
 
                       {/* Hanging Silk Velvet Bookmark Ribbon Tail extending below shelf */}
                       <div
-                        className={`absolute -bottom-3.5 left-1/2 -translate-x-1/2 w-2.5 h-4.5 ${spine.ribbon} rounded-b-xs shadow-md pointer-events-none transition-transform duration-200 group-hover:translate-y-1`}
+                        className={`absolute -bottom-3.5 left-1/2 -translate-x-1/2 w-2.5 h-[18px] ${spine.ribbon} rounded-b-xs shadow-md pointer-events-none transition-transform duration-200 group-hover:translate-y-1`}
                         style={{ clipPath: 'polygon(0 0, 100% 0, 100% 85%, 50% 100%, 0 85%)' }}
                       />
 

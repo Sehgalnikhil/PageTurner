@@ -13,6 +13,7 @@ import {
   PiGiftBold,
 } from 'react-icons/pi';
 import { ReadingListContext } from '../../context/ReadingListContext';
+import { bookService } from '../../services/api';
 import { playWaxSealCrack, playPaperUnwrap, playRevealChime } from '../../utils/soundEffects';
 
 // Curated poetic clue profiles for famous books in the catalog
@@ -151,7 +152,8 @@ const BlindDateModal = ({ isOpen, onClose, books = [] }) => {
   const [popping, setPopping] = useState(false);
 
   const navigate = useNavigate();
-  const { isBookSaved, toggleBook } = useContext(ReadingListContext);
+  const { isBookSaved, toggleBook, readingList } = useContext(ReadingListContext);
+  const [personalizedClues, setPersonalizedClues] = useState(null);
 
   // Filter books with curated clues or rich descriptions
   const candidateBooks = books.length > 0
@@ -192,12 +194,29 @@ const BlindDateModal = ({ isOpen, onClose, books = [] }) => {
         },
       ];
 
-  // Pick or change book
+  // Pick or change book & fetch personalized AI clues
   useEffect(() => {
     if (isOpen && candidateBooks.length > 0) {
       const b = candidateBooks[parcelIndex % candidateBooks.length];
       setSelectedBook(b);
       setUnwrappingState('sealed');
+      setPersonalizedClues(null);
+
+      const favGenres = [...new Set((readingList || []).map((item) => item.category).filter(Boolean))];
+      bookService
+        .getPersonalizedBlindDate({
+          bookId: b._id,
+          favoriteGenres: favGenres.length > 0 ? favGenres : ['Fiction', 'Classics'],
+        })
+        .then((res) => {
+          if (res.data?.clues?.length) {
+            setPersonalizedClues({
+              clues: res.data.clues,
+              whisperNote: res.data.whisperNote,
+            });
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen, parcelIndex, candidateBooks.length]);
 
@@ -214,7 +233,10 @@ const BlindDateModal = ({ isOpen, onClose, books = [] }) => {
 
   if (!isOpen || !selectedBook) return null;
 
-  const cluesProfile = CURATED_MYSTERY_CLUES[selectedBook.title] || generateGenericClues(selectedBook);
+  const baseProfile = CURATED_MYSTERY_CLUES[selectedBook.title] || generateGenericClues(selectedBook);
+  const cluesProfile = personalizedClues
+    ? { ...baseProfile, clues: personalizedClues.clues, whisperNote: personalizedClues.whisperNote }
+    : baseProfile;
   const isSaved = isBookSaved(selectedBook._id);
 
   const handleCrackSeal = () => {

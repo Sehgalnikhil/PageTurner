@@ -88,6 +88,15 @@ const parlourSchema = new mongoose.Schema(
       type: String,
       default: 'Weekly Gatherings at Dusk',
     },
+    readingSchedule: [
+      {
+        weekLabel: String,
+        chapterRange: String,
+        targetDate: String,
+        discussionPrompt: String,
+        spoilerGuarded: { type: Boolean, default: true },
+      },
+    ],
     ambiancePreset: {
       type: String,
       enum: ['rain', 'fireplace', 'wind', 'off'],

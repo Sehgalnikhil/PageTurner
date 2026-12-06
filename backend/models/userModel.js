@@ -41,6 +41,78 @@ const userSchema = mongoose.Schema(
       type: Date,
       default: null,
     },
+    bio: {
+      type: String,
+      default: 'Collecting quiet hours, dog-eared classics, and candlelit marginalia.',
+    },
+    favoriteGenres: {
+      type: [String],
+      default: ['Fiction', 'Classics', 'Philosophy'],
+    },
+    readingGoal: {
+      type: Number,
+      default: 24,
+    },
+    followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // Monetization & Subscription Entitlements
+    plan: {
+      type: String,
+      enum: ['free', 'patron', 'curator'],
+      default: 'free',
+    },
+    subscriptionStatus: {
+      type: String,
+      enum: ['active', 'trialing', 'past_due', 'canceled', 'none'],
+      default: 'none',
+    },
+    billingCycle: {
+      type: String,
+      enum: ['monthly', 'annual'],
+      default: 'monthly',
+    },
+    stripeCustomerId: { type: String, default: '' },
+    stripeSubscriptionId: { type: String, default: '' },
+    currentPeriodEnd: { type: Date, default: null },
+    aiQueriesToday: { type: Number, default: 0 },
+    aiQueriesResetAt: { type: Date, default: Date.now },
+    purchasedBooks: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Book' }],
+    savedShelf: [
+      {
+        bookId: { type: String, required: true },
+        title: String,
+        author: String,
+        publishYear: Number,
+        category: String,
+        image: String,
+        averageRating: { type: Number, default: 0 },
+        readingStatus: {
+          type: String,
+          enum: ['want-to-read', 'currently-reading', 'finished'],
+          default: 'want-to-read',
+        },
+        progress: { type: Number, default: 0 },
+        notes: { type: String, default: '' },
+        journalNotes: [
+          {
+            id: String,
+            text: String,
+            createdAt: Date,
+          },
+        ],
+        highlights: [
+          {
+            id: String,
+            quote: String,
+            page: String,
+            note: String,
+            createdAt: Date,
+          },
+        ],
+        savedAt: { type: Date, default: Date.now },
+        lastUpdated: { type: Date, default: Date.now },
+      },
+    ],
     resetPasswordToken: {
       type: String,
     },

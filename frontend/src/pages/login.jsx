@@ -317,7 +317,7 @@ const Login = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 sm:h-12.5 rounded-full bg-[#92283F] hover:bg-[#702338] text-white text-[13.5px] sm:text-sm font-semibold tracking-wide flex items-center justify-center gap-2.5 shadow-[0_4px_16px_rgba(146,40,63,0.22)] hover:shadow-[0_6px_22px_rgba(146,40,63,0.32)] cute-press transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-5 group overflow-hidden relative"
+                  className="w-full h-12 sm:h-[50px] rounded-full bg-[#92283F] hover:bg-[#702338] text-white text-[13.5px] sm:text-sm font-semibold tracking-wide flex items-center justify-center gap-2.5 shadow-[0_4px_16px_rgba(146,40,63,0.22)] hover:shadow-[0_6px_22px_rgba(146,40,63,0.32)] cute-press transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-5 group overflow-hidden relative"
                 >
                   {/* Subtle foil gleam across button */}
                   <div className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 animate-foil-gleam" />

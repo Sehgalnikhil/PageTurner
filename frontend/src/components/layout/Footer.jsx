@@ -90,19 +90,20 @@ const Footer = () => {
             </h4>
             <div className="flex flex-wrap gap-1.5">
               {[
-                'Dark Academia',
-                'Mind-Bending Fiction',
-                'Comforting Stories',
-                'Late-Night Reads',
-                'Perspective Shifts',
-                'Personal Growth'
+                { id: 'dark-academia', label: 'Dark Academia' },
+                { id: 'mind-bending', label: 'Mind-Bending Fiction' },
+                { id: 'ideas-startups', label: 'Ideas & Startups' },
+                { id: 'late-night', label: 'Late-Night Reads' },
+                { id: 'perspective-shifts', label: 'Perspective Shifts' },
+                { id: 'personal-growth', label: 'Personal Growth' },
               ].map((mood) => (
-                <span 
-                  key={mood} 
-                  className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFFDFA] text-[#4A423E] border border-[#E8DED1] cute-pill-hover cursor-pointer"
+                <Link
+                  key={mood.id}
+                  to={`/?mood=${mood.id}`}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFFDFA] text-[#4A423E] border border-[#E8DED1] hover:border-[#8D263B]/40 hover:text-[#8D263B] cute-pill-hover cursor-pointer"
                 >
-                  {mood}
-                </span>
+                  {mood.label}
+                </Link>
               ))}
             </div>
           </div>

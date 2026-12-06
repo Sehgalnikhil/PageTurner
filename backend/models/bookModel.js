@@ -18,6 +18,29 @@ const bookSchema = mongoose.Schema(
       type: String,
       default: '',
     },
+    imagePublicId: {
+      type: String,
+      default: '',
+    },
+    ebookUrl: {
+      type: String,
+      default: '',
+    },
+    ebookFormat: {
+      type: String,
+      enum: ['none', 'epub', 'pdf', 'excerpt'],
+      default: 'none',
+    },
+    licenseType: {
+      type: String,
+      enum: ['public-domain', 'licensed', 'user-uploaded'],
+      default: 'public-domain',
+    },
+    embedding: {
+      type: [Number],
+      default: undefined,
+      select: false,
+    },
     category: {
       type: String,
       default: 'Uncategorized',

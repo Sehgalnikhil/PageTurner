@@ -3,7 +3,7 @@ import { PiXBold, PiArrowRightBold, PiCaretLeftBold, PiCaretRightBold, PiPlusBol
 import { Link } from 'react-router-dom';
 
 // 6 Distinct, high-quality, authentic curated atmospheric collections with clean photography
-const COLLECTIONS_DATA = [
+export const COLLECTIONS_DATA = [
   {
     id: 'dark-academia',
     motif: '🌙',
@@ -93,31 +93,51 @@ const CuratedCollectionTiles = ({
   };
 
   return (
-    <section id="curated-collections" className="mb-14 scroll-mt-24 scroll-reveal-section">
-      {/* 1. SECTION HEADER: Title, Metadata, Actions, & Carousel Controls */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-2">
-          <h2 className="font-serif text-2xl sm:text-[28px] font-bold text-[#2A1E17] tracking-tight flex items-center gap-1.5">
-            <span>Curated Atmospheres</span>
-            <span className="text-base text-[#7B8B6F]">🌿</span>
-          </h2>
-          <span className="text-xs sm:text-sm text-[#7A6C60] font-serif italic">
-            &bull; Image-led moodboards
+    <section id="curated-collections" className="mb-12 scroll-mt-24 scroll-reveal-section">
+      {/* 1. EDITORIAL SECTION HEADER */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-[#8D263B] font-bold mb-1">
+            <span>🌿</span>
+            <span>Curated Moodboards</span>
           </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <h2 className="font-serif text-2xl sm:text-[28px] font-bold text-[#2A1E17] tracking-tight">
+              Curated Atmospheres
+            </h2>
+            <span className="text-xs sm:text-sm text-[#7A6C60] font-serif italic">
+              Select a reading mood to filter the sanctuary
+            </span>
+          </div>
         </div>
 
-        {/* Action Controls Group: Reset Filter, + Add Story, Works Count, & Carousel Arrows */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        {/* Action Controls Group */}
+        <div className="flex items-center gap-2 flex-wrap">
           {selectedMood && (
             <button
               type="button"
               onClick={onClearMood}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#8D263B]/10 text-[#8D263B] hover:bg-[#8D263B]/20 text-xs font-medium transition-colors shadow-2xs mr-1 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#8D263B]/10 text-[#8D263B] hover:bg-[#8D263B]/20 text-xs font-medium transition-colors shadow-2xs cursor-pointer"
             >
               <span>Reset &ldquo;{selectedMood.title}&rdquo;</span>
               <PiXBold className="text-xs" />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const el = document.getElementById('discovery-catalog');
+              el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="h-8 px-3.5 rounded-full bg-[#FFFDF9] border border-[#DFCBB5] text-xs font-serif text-[#302A27] flex items-center gap-1.5 shadow-2xs cursor-pointer hover:border-[#8D263B]/50 hover:bg-[#FAF8F5] transition-colors"
+            title="Jump to full book catalog"
+          >
+            <span className="font-medium text-[#2C1E18]">
+              Explore {totalBooks} {totalBooks === 1 ? 'work' : 'works'}
+            </span>
+            <PiArrowRightBold className="text-[10px] text-[#8D263B] rotate-90" />
+          </button>
 
           <Link
             to="/books/create"
@@ -127,12 +147,7 @@ const CuratedCollectionTiles = ({
             <span>Add Story</span>
           </Link>
 
-          <div className="h-8 px-3 rounded-full bg-[#FFFDF9] border border-[#DFCBB5] text-xs font-serif text-[#302A27] flex items-center gap-1.5 shadow-2xs cursor-pointer hover:border-[#8D263B]/50 hover:bg-[#FAF8F5]">
-            <span className="font-medium text-[#2C1E18]">50 works</span>
-            <PiCaretRight className="text-xs text-[#81766D] rotate-90" />
-          </div>
-
-          <div className="flex items-center gap-1.5 ml-1">
+          <div className="flex lg:hidden items-center gap-1.5 ml-1">
             <button
               type="button"
               onClick={scrollLeft}
@@ -153,13 +168,13 @@ const CuratedCollectionTiles = ({
         </div>
       </div>
 
-      {/* 2. GALLERY CARDS: Responsive Horizontal Carousel on Mobile/Tablet & 6-Col Grid on Desktop */}
+      {/* 2. FRAMED GALLERY LOOKBOOK CARDS: Clean Photography + Warm Vellum Caption Plate */}
       <div
         ref={carouselRef}
-        className="flex lg:grid lg:grid-cols-6 gap-3.5 sm:gap-4 overflow-x-auto lg:overflow-x-visible pb-3 lg:pb-0 scroll-smooth snap-x snap-mandatory scrollbar-none"
+        className="stagger-grid flex lg:grid lg:grid-cols-6 gap-3.5 sm:gap-4 overflow-x-auto lg:overflow-x-visible pb-3 lg:pb-0 scroll-smooth snap-x snap-mandatory scrollbar-none"
         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
       >
-        {COLLECTIONS_DATA.map((col) => {
+        {COLLECTIONS_DATA.map((col, idx) => {
           const isSelected = selectedMood?.id === col.id;
 
           return (
@@ -167,52 +182,68 @@ const CuratedCollectionTiles = ({
               key={col.id}
               type="button"
               onClick={() => onSelectMood(col)}
-              className={`group relative overflow-hidden rounded-2xl text-left h-[225px] sm:h-[235px] p-4 sm:p-5 flex flex-col justify-between transition-all duration-300 ease-out border shadow-sm w-[250px] sm:w-[270px] lg:w-auto flex-shrink-0 snap-start cursor-pointer ${isSelected
-                  ? 'ring-2 ring-[#C6A16B] ring-offset-2 ring-offset-[#F7F3EC] border-[#8D263B] -translate-y-1.5 shadow-[0_14px_32px_rgba(141,38,59,0.28)]'
-                  : 'border-[#E2D5C3] hover:-translate-y-1.5 hover:border-[#8D263B]/60 hover:shadow-[0_12px_28px_rgba(40,25,15,0.2)] active:translate-y-0'
-                }`}
+              style={{ '--stagger-index': idx }}
+              className={`group text-left rounded-3xl p-2 flex flex-col justify-between transition-all duration-300 ease-out border w-[235px] sm:w-[245px] lg:w-auto flex-shrink-0 snap-start cursor-pointer ${
+                isSelected
+                  ? 'bg-[#FDF6EE] border-[#8D263B] ring-2 ring-[#8D263B]/25 -translate-y-1.5 shadow-[0_16px_34px_rgba(141,38,59,0.18)]'
+                  : 'bg-[#FFFDF9] border-[#E5D7C2] shadow-[0_4px_16px_rgba(48,35,31,0.05)] hover:-translate-y-1.5 hover:border-[#C6A16B] hover:shadow-[0_14px_28px_rgba(48,35,31,0.12)] active:translate-y-0'
+              }`}
             >
-              {/* Background Imagery with Subtle Smooth Hover Zoom */}
-              <div
-                className="absolute inset-0 bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-108"
-                style={{ backgroundImage: `url(${col.bgImage})` }}
-              />
+              {/* Top Framed Photo Window (Unobstructed Artwork) */}
+              <div className="relative w-full h-[142px] sm:h-[152px] rounded-2xl overflow-hidden bg-[#261B15]">
+                <img
+                  src={col.bgImage}
+                  alt={col.title}
+                  loading="lazy"
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-108"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-black/15 pointer-events-none" />
 
-              {/* Rich Cinematic Dark Gradient for 100% Guaranteed Text Contrast */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/30 pointer-events-none" />
-
-              {/* Top Typography: Eyebrow Gold Tag with Motif & Prominent Serif Title */}
-              <div className="relative z-10">
-                <span className="text-[10px] uppercase font-mono tracking-[0.2em] font-bold mb-1.5 text-[#E8C28A] drop-shadow-sm flex items-center gap-1.5">
-                  <span className="text-xs">{col.motif}</span>
-                  <span>COLLECTION</span>
+                {/* Corner Volume Stamp */}
+                <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF9]/90 backdrop-blur-sm border border-[#E5D7C2] text-[10px] font-mono font-bold text-[#30231F] shadow-xs">
+                  <span className="leading-none">{col.motif}</span>
+                  <span>Vol. {col.vol}</span>
                 </span>
-                <h3 className="font-serif text-[18px] sm:text-[19px] font-bold leading-snug line-clamp-2 text-white drop-shadow-sm group-hover:text-[#FDECC8] transition-colors">
-                  {col.title}
-                </h3>
+
+                {isSelected && (
+                  <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-[#8D263B] text-[#FFFDF9] font-mono text-[9px] font-bold uppercase tracking-wider shadow-sm">
+                    Active
+                  </span>
+                )}
               </div>
 
-              {/* Bottom Row: Subtitle Description & Gilded Circular Arrow Button */}
-              <div className="relative z-10 flex items-end justify-between gap-2 pt-2">
-                <p className="text-[11.5px] leading-snug line-clamp-2 font-serif italic text-stone-200/95 drop-shadow-xs">
-                  {col.subtitle}
-                </p>
-
-                {/* Circular Arrow Button */}
-                <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs flex-shrink-0 transition-all duration-300 border ${isSelected
-                      ? 'bg-[#8D263B] text-white border-[#C6A16B] shadow-sm'
-                      : 'bg-black/50 border-white/30 text-white group-hover:bg-[#8D263B] group-hover:border-[#C6A16B] group-hover:scale-110'
+              {/* Bottom Vellum Editorial Caption Plate */}
+              <div className="px-2 pt-3 pb-1.5 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3
+                    className={`font-serif text-[16px] font-bold leading-snug line-clamp-1 transition-colors ${
+                      isSelected
+                        ? 'text-[#8D263B]'
+                        : 'text-[#2A1E17] group-hover:text-[#8D263B]'
                     }`}
-                >
-                  <PiArrowRightBold />
+                  >
+                    {col.title}
+                  </h3>
+                  <p className="text-[11.5px] leading-snug line-clamp-2 font-serif italic text-[#6E5F53] mt-1">
+                    {col.subtitle}
+                  </p>
+                </div>
+
+                <div className="mt-3 pt-2 border-t border-[#EFE5D6] flex items-center justify-between">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#8C7A6B] font-semibold">
+                    {col.fallbackCategory}
+                  </span>
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] transition-all duration-300 ${
+                      isSelected
+                        ? 'bg-[#8D263B] text-white'
+                        : 'bg-[#F3EBDD] text-[#5C4A42] group-hover:bg-[#8D263B] group-hover:text-white group-hover:translate-x-0.5'
+                    }`}
+                  >
+                    <PiArrowRightBold />
+                  </span>
                 </div>
               </div>
-
-              {/* Active Selection Indicator Dot */}
-              {isSelected && (
-                <div className="absolute top-3 right-3 w-2.5 h-2.5 rounded-full bg-[#E8C28A] ring-2 ring-white z-20 shadow-sm animate-pulse" />
-              )}
             </button>
           );
         })}

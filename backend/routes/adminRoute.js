@@ -8,6 +8,7 @@ import { protect, admin } from '../middleware/authMiddleware.js';
 import { sendWelcomeEmail } from '../services/emailService.js';
 import { seed20Books } from '../utils/seed20Books.js';
 import { NODE_ENV } from '../config.js';
+import { auditEmitter } from '../utils/eventBus.js';
 
 const router = express.Router();
 
@@ -213,6 +214,8 @@ router.put('/announcement', async (req, res, next) => {
     announcement.updatedBy = req.user.username;
 
     await announcement.save();
+
+    auditEmitter.logEvent('announcement:updated', { announcement });
 
     await logAuditEvent({
       action: 'ANNOUNCEMENT_UPDATED',

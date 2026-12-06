@@ -1,11 +1,49 @@
 import { EventEmitter } from 'events';
 
-// Application Event Bus using Node.js EventEmitter
+// Application Event Bus & Real-Time SSE Broadcaster using Node.js EventEmitter
 class AuditEventEmitter extends EventEmitter {
   constructor() {
     super();
     this.recentEvents = [];
     this.maxEvents = 50;
+    this.sseClients = new Set();
+  }
+
+  addClient(res) {
+    this.sseClients.add(res);
+    this.broadcast('presence:updated', {
+      activeReaders: this.getActiveClientsCount(),
+    });
+  }
+
+  removeClient(res) {
+    if (this.sseClients.has(res)) {
+      this.sseClients.delete(res);
+      this.broadcast('presence:updated', {
+        activeReaders: this.getActiveClientsCount(),
+      });
+    }
+  }
+
+  getActiveClientsCount() {
+    return this.sseClients.size;
+  }
+
+  broadcast(type, payload = {}) {
+    const message = JSON.stringify({
+      type,
+      payload,
+      timestamp: new Date().toISOString(),
+    });
+
+    for (const client of this.sseClients) {
+      try {
+        client.write(`event: ${type}\n`);
+        client.write(`data: ${message}\n\n`);
+      } catch {
+        this.sseClients.delete(client);
+      }
+    }
   }
 
   logEvent(type, payload) {
@@ -21,8 +59,9 @@ class AuditEventEmitter extends EventEmitter {
       this.recentEvents.pop();
     }
 
-    // Emit the custom event
+    // Emit the custom event locally and push to all live SSE subscribers
     this.emit(type, eventRecord);
+    this.broadcast(type, payload);
   }
 
   getRecentEvents() {

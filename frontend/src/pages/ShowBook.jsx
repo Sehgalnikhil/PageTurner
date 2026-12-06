@@ -7,6 +7,7 @@ import PageFlipPreview from '../components/home/PageFlipPreview';
 import { AuthContext } from '../context/AuthContext';
 import { ReadingListContext } from '../context/ReadingListContext';
 import { bookService } from '../services/api';
+import { useLiveStream } from '../utils/liveEvents';
 import { useSnackbar } from 'notistack';
 import { playWaxSealCrack } from '../utils/soundEffects';
 import { getBookCoverUrl } from '../utils/imageHelper';
@@ -198,6 +199,21 @@ const ShowBook = () => {
   // More actions dropdown
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [shelfDropdownOpen, setShelfDropdownOpen] = useState(false);
+  const [aiInsights, setAiInsights] = useState(null);
+  const [aiInsightsLoading, setAiInsightsLoading] = useState(false);
+
+  const handleLoadAiInsights = async () => {
+    if (!book?._id) return;
+    setAiInsightsLoading(true);
+    try {
+      const res = await bookService.getAiInsights(book._id);
+      setAiInsights(res.data);
+    } catch {
+      enqueueSnackbar('Could not generate AI curator insights.', { variant: 'error' });
+    } finally {
+      setAiInsightsLoading(false);
+    }
+  };
 
   // Carousel ref
   const carouselRef = useRef(null);
@@ -254,6 +270,22 @@ const ShowBook = () => {
     setActiveTab('overview');
     setIsReaderExpanded(false);
   }, [id]);
+
+  // Live SSE updates for reviews & book edits on this volume
+  useLiveStream({
+    'review:added': (payload) => {
+      if (String(payload?.bookId) === String(id)) fetchBookDetails();
+    },
+    'review:updated': (payload) => {
+      if (String(payload?.bookId) === String(id)) fetchBookDetails();
+    },
+    'review:deleted': (payload) => {
+      if (String(payload?.bookId) === String(id)) fetchBookDetails();
+    },
+    'book:updated': (payload) => {
+      if (String(payload?.id) === String(id)) fetchBookDetails();
+    },
+  });
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -616,6 +648,15 @@ const ShowBook = () => {
                   >
                     <PiBookOpenTextBold className="text-[#8D263B] text-sm" />
                     <span>Open Reader Preview</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/read/${book._id}`)}
+                    className="w-full text-left px-3.5 py-2 hover:bg-[#F7F3EC] flex items-center gap-2 font-semibold text-[#8D263B]"
+                  >
+                    <PiBookOpenTextBold className="text-[#8D263B] text-sm" />
+                    <span>Open Full EPUB/PDF Reader</span>
                   </button>
 
                   <button
@@ -994,6 +1035,41 @@ const ShowBook = () => {
                               {isSynopsisExpanded ? 'Show less' : 'Read full synopsis...'}
                             </button>
                           )}
+
+                          {/* Gemini AI Curator Fit & Review Synthesis */}
+                          <div className="mt-4 pt-4 border-t border-[#E8DED1]">
+                            {!aiInsights ? (
+                              <button
+                                type="button"
+                                onClick={handleLoadAiInsights}
+                                disabled={aiInsightsLoading}
+                                className="px-4 py-2 rounded-full bg-[#8D263B]/10 hover:bg-[#8D263B]/20 text-[#8D263B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <PiSparkleBold className="text-xs" />
+                                <span>
+                                  {aiInsightsLoading
+                                    ? 'Consulting Gemini Curator...'
+                                    : 'Ask Gemini: Should I Read This? & Review Synthesis'}
+                                </span>
+                              </button>
+                            ) : (
+                              <div className="p-4 rounded-xl bg-[#FAF5EB] border border-[#E5D7C2] space-y-2">
+                                <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#8D263B] font-bold">
+                                  <span className="flex items-center gap-1">
+                                    <PiSparkleBold />
+                                    <span>Gemini Curator Verdict &bull; {aiInsights.idealMood}</span>
+                                  </span>
+                                  <span>{aiInsights.provider}</span>
+                                </div>
+                                <p className="text-xs font-serif text-[#302A27] leading-relaxed">
+                                  <strong>Fit Check:</strong> {aiInsights.fitVerdict}
+                                </p>
+                                <p className="text-xs font-serif italic text-[#63554A] leading-relaxed">
+                                  <strong>Reader Synthesis:</strong> {aiInsights.whatReadersLoved}
+                                </p>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -1675,13 +1751,27 @@ const ShowBook = () => {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="px-5 py-2.5 rounded-full border border-[#E8DED1] text-xs font-semibold text-[#8D263B] bg-[#FFFDFA] hover:bg-white shadow-xs transition-all cute-press flex items-center gap-2 group-hover:border-[#8D263B]/40"
-                  >
-                    <span>{isReaderExpanded ? 'Collapse Reader' : 'Open Reader Preview'}</span>
-                    <PiCaretDownBold className={`text-xs transition-transform duration-300 ${isReaderExpanded ? 'rotate-180' : ''}`} />
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/read/${book._id}`);
+                      }}
+                      className="px-5 py-2.5 rounded-full bg-[#8D263B] hover:bg-[#741D2E] text-white text-xs font-semibold shadow-xs transition-all cute-press flex items-center gap-2 cursor-pointer"
+                    >
+                      <PiBookOpenTextBold className="text-xs" />
+                      <span>Read Full Volume</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="px-5 py-2.5 rounded-full border border-[#E8DED1] text-xs font-semibold text-[#8D263B] bg-[#FFFDFA] hover:bg-white shadow-xs transition-all cute-press flex items-center gap-2 group-hover:border-[#8D263B]/40"
+                    >
+                      <span>{isReaderExpanded ? 'Collapse Reader' : 'Open Reader Preview'}</span>
+                      <PiCaretDownBold className={`text-xs transition-transform duration-300 ${isReaderExpanded ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
                 </div>
 
                 {isReaderExpanded && (

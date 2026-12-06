@@ -32,7 +32,42 @@ const CreateBooks = () => {
   const [previewUrl, setPreviewUrl] = useState(null);
 
   const [loading, setLoading] = useState(false);
+  const [aiFilling, setAiFilling] = useState(false);
   const navigate = useNavigate();
+
+  const handleAiAutofill = async () => {
+    if (!title.trim() && !isbn.trim() && !imageFile) {
+      enqueueSnackbar('Enter a Book Title, ISBN, or upload a Cover Image first.', { variant: 'warning' });
+      return;
+    }
+    setAiFilling(true);
+    try {
+      let imageBase64 = '';
+      let mimeType = 'image/jpeg';
+      if (imageFile) {
+        mimeType = imageFile.type || 'image/jpeg';
+        imageBase64 = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+          reader.readAsDataURL(imageFile);
+        });
+      }
+      const res = await bookService.autofillMetadata({ title, isbn, imageBase64, mimeType });
+      const d = res.data || {};
+      if (d.title && !title) setTitle(d.title);
+      if (d.author) setAuthor(d.author);
+      if (d.publishYear) setPublishYear(String(d.publishYear));
+      if (d.category) setCategory(d.category);
+      if (d.pageCount) setPageCount(String(d.pageCount));
+      if (d.language) setLanguage(d.language);
+      if (d.description) setDescription(d.description);
+      enqueueSnackbar(`✨ Auto-filled metadata via ${d.provider || 'Gemini'}!`, { variant: 'success' });
+    } catch {
+      enqueueSnackbar('Could not auto-fill metadata.', { variant: 'error' });
+    } finally {
+      setAiFilling(false);
+    }
+  };
   const { enqueueSnackbar } = useSnackbar();
   const { user } = useContext(AuthContext);
 
@@ -126,9 +161,20 @@ const CreateBooks = () => {
             {/* Title & Author */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
-                  Book Title <span className="text-burgundy">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#302A27]">
+                    Book Title <span className="text-burgundy">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAiAutofill}
+                    disabled={aiFilling}
+                    className="px-2.5 py-0.5 rounded-full bg-[#812638]/10 hover:bg-[#812638]/20 text-[#812638] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <PiSparkleBold className="text-[10px]" />
+                    <span>{aiFilling ? 'Auto-Filling...' : 'Gemini Auto-Fill'}</span>
+                  </button>
+                </div>
                 <input
                   type="text"
                   required

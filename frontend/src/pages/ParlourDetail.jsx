@@ -28,6 +28,7 @@ import {
 import { AuthContext } from '../context/AuthContext';
 import { useSnackbar } from 'notistack';
 import { communityService } from '../services/api';
+import { useLiveStream } from '../utils/liveEvents';
 import AmbientSoundboard from '../components/common/AmbientSoundboard';
 import SocraticDebateLectern from '../components/common/SocraticDebateLectern';
 import { CHAPTER_EXCERPTS } from '../data/bookExcerpts';
@@ -328,6 +329,10 @@ const ParlourDetail = () => {
         setIsJoined(joinedStatus);
         setMemberCount(pData.members || 0);
 
+        if (Array.isArray(pData.readingSchedule) && pData.readingSchedule.length > 0) {
+          setMilestones(pData.readingSchedule);
+        }
+
         if (pData.discussions && pData.discussions.length > 0) {
           const mappedDiscussions = pData.discussions.map((d) => ({
             id: d.id || d._id,
@@ -362,8 +367,102 @@ const ParlourDetail = () => {
     };
   }, [id, user]);
 
-  // Real Database Readers State
+  // Live SSE updates for parlour discussions, replies, and member counts
+  useLiveStream({
+    'post:created': (newPost) => {
+      if (newPost?.parlourSlug !== id?.toLowerCase()) return;
+      setDiscussions((prev) => {
+        const pid = newPost.id || newPost._id;
+        if (prev.some((d) => (d.id || d._id) === pid)) return prev;
+        return [
+          {
+            id: pid,
+            _id: pid,
+            author: newPost.author,
+            handle: newPost.handle,
+            avatar: newPost.avatar,
+            time: 'Just now',
+            tag: newPost.tag || 'Discussion',
+            quote: newPost.quote,
+            text: newPost.content,
+            likes: newPost.likes || 1,
+            liked: false,
+            replies: [],
+          },
+          ...prev,
+        ];
+      });
+    },
+    'post:liked': (payload) => {
+      if (!payload?.id) return;
+      setDiscussions((prev) =>
+        prev.map((d) =>
+          (d.id || d._id) === payload.id ? { ...d, likes: payload.likes } : d
+        )
+      );
+    },
+    'post:commented': (payload) => {
+      if (!payload?.postId || !payload?.comment) return;
+      setDiscussions((prev) =>
+        prev.map((d) => {
+          if ((d.id || d._id) !== payload.postId) return d;
+          const cid = payload.comment.id || payload.comment._id;
+          if ((d.replies || []).some((r) => (r.id || r._id) === cid)) return d;
+          return {
+            ...d,
+            replies: [
+              ...(d.replies || []),
+              {
+                id: cid,
+                author: payload.comment.author,
+                handle: payload.comment.handle,
+                time: 'Just now',
+                text: payload.comment.text,
+              },
+            ],
+          };
+        })
+      );
+    },
+    'parlour:joined': (payload) => {
+      if (payload?.slug === id?.toLowerCase()) {
+        setParlour((prev) => ({ ...prev, members: payload.members }));
+      }
+    },
+  });
+
+    // Real Database Readers State
   const [realReaders, setRealReaders] = useState([]);
+  const [milestones, setMilestones] = useState([]);
+  const [revealedSpoilers, setRevealedSpoilers] = useState({});
+  const [showAddMilestone, setShowAddMilestone] = useState(false);
+  const [newMilestoneWeek, setNewMilestoneWeek] = useState('');
+  const [newMilestoneChapters, setNewMilestoneChapters] = useState('');
+  const [newMilestonePrompt, setNewMilestonePrompt] = useState('');
+
+  const handleAddMilestone = async (e) => {
+    e.preventDefault();
+    if (!newMilestoneChapters.trim()) return;
+    try {
+      const res = await communityService.addParlourMilestone(parlour.id || id, {
+        weekLabel: newMilestoneWeek.trim() || `Week ${milestones.length + 1}`,
+        chapterRange: newMilestoneChapters.trim(),
+        discussionPrompt: newMilestonePrompt.trim() || 'Share your thoughts on this section.',
+        spoilerGuarded: true,
+      });
+      if (Array.isArray(res.data)) {
+        setMilestones(res.data);
+      }
+      setNewMilestoneWeek('');
+      setNewMilestoneChapters('');
+      setNewMilestonePrompt('');
+      setShowAddMilestone(false);
+      playWaxSealCrack();
+      enqueueSnackbar('Reading milestone added to club schedule!', { variant: 'success' });
+    } catch {
+      enqueueSnackbar('Sign in to add club milestones.', { variant: 'warning' });
+    }
+  };
 
   useEffect(() => {
     communityService
@@ -502,9 +601,9 @@ const ParlourDetail = () => {
     playWaxSealCrack();
     playPaperUnwrap();
 
-    const authorName = user?.username || user?.name || 'Nikhil Sehgal';
-    const authorHandle = (user?.username || user?.name || 'nikhil_sehgal').toLowerCase().replace(/\s+/g, '_');
-    const userAvatar = user?.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80';
+    const authorName = user?.username || user?.name || 'Sanctuary Reader';
+    const authorHandle = authorName.toLowerCase().replace(/\s+/g, '_');
+    const userAvatar = user?.avatar || '/images/eleanor-avatar.jpg';
     const tempPostId = `d-${Date.now()}`;
 
     const newPost = {
@@ -569,8 +668,8 @@ const ParlourDetail = () => {
     if (!text) return;
 
     playPageFlipSound();
-    const authorName = user?.username || user?.name || 'Nikhil Sehgal';
-    const authorHandle = (user?.username || user?.name || 'nikhil_sehgal').toLowerCase().replace(/\s+/g, '_');
+    const authorName = user?.username || user?.name || 'Sanctuary Reader';
+    const authorHandle = authorName.toLowerCase().replace(/\s+/g, '_');
     const tempReplyId = `r-${Date.now()}`;
 
     const newReply = {
@@ -1155,6 +1254,105 @@ const ParlourDetail = () => {
                       </span>
                     </div>
                   ))}
+              </div>
+            </div>
+
+            {/* 2.5 Book Club Reading Schedule & Spoiler-Guarded Milestones */}
+            <div className="p-5 rounded-2xl bg-[#FAF5EB] border border-[#D9CDB8] shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-serif font-bold text-sm text-[#2F2620] flex items-center gap-2">
+                  <PiCalendarBlankBold className="text-[#7D2235]" />
+                  <span>Club Reading Schedule</span>
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setShowAddMilestone((prev) => !prev)}
+                  className="text-[11px] font-semibold text-[#7D2235] hover:underline cursor-pointer"
+                >
+                  {showAddMilestone ? 'Close' : '+ Milestone'}
+                </button>
+              </div>
+
+              {showAddMilestone && (
+                <form onSubmit={handleAddMilestone} className="p-3 rounded-xl bg-[#FFFDF9] border border-[#DECDB8] space-y-2 text-xs">
+                  <input
+                    type="text"
+                    value={newMilestoneWeek}
+                    onChange={(e) => setNewMilestoneWeek(e.target.value)}
+                    placeholder="Week label (e.g. Week 4)"
+                    className="w-full p-2 rounded-lg border border-[#D8C7B0] bg-[#FAF5EB]"
+                  />
+                  <input
+                    type="text"
+                    value={newMilestoneChapters}
+                    onChange={(e) => setNewMilestoneChapters(e.target.value)}
+                    placeholder="Chapters (e.g. Chapters VII–IX)"
+                    className="w-full p-2 rounded-lg border border-[#D8C7B0] bg-[#FAF5EB]"
+                    required
+                  />
+                  <input
+                    type="text"
+                    value={newMilestonePrompt}
+                    onChange={(e) => setNewMilestonePrompt(e.target.value)}
+                    placeholder="Spoiler-guarded prompt..."
+                    className="w-full p-2 rounded-lg border border-[#D8C7B0] bg-[#FAF5EB]"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full py-1.5 rounded-full bg-[#7D2235] text-white font-semibold cursor-pointer"
+                  >
+                    Save Milestone
+                  </button>
+                </form>
+              )}
+
+              <div className="space-y-2 text-xs">
+                {(milestones.length > 0
+                  ? milestones
+                  : [
+                      {
+                        weekLabel: 'Week 1',
+                        chapterRange: 'Chapters I–III',
+                        discussionPrompt: 'First impressions of the protagonist and setting.',
+                        spoilerGuarded: false,
+                      },
+                      {
+                        weekLabel: 'Week 2',
+                        chapterRange: 'Chapters IV–VI',
+                        discussionPrompt: parlour.prompt,
+                        spoilerGuarded: true,
+                      },
+                    ]
+                ).map((m, idx) => {
+                  const revealed = !m.spoilerGuarded || revealedSpoilers[idx];
+                  return (
+                    <div key={idx} className="p-3 rounded-xl bg-[#F0E6D5] border border-[#DECDB8] space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[10px] font-bold text-[#7D2235]">
+                          {m.weekLabel} &bull; {m.chapterRange}
+                        </span>
+                        {m.spoilerGuarded && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedSpoilers((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                            }
+                            className="text-[10px] font-semibold text-[#7D2235] hover:underline cursor-pointer"
+                          >
+                            {revealed ? 'Hide' : 'Reveal Prompt'}
+                          </button>
+                        )}
+                      </div>
+                      {revealed ? (
+                        <p className="text-[11.5px] font-serif italic text-[#2F2620]">{m.discussionPrompt}</p>
+                      ) : (
+                        <p className="text-[11px] text-[#7A6A5E] italic">
+                          Spoiler-guarded discussion prompt — click Reveal when you reach {m.chapterRange}.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

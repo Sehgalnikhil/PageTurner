@@ -15,6 +15,8 @@ import {
   PiCheckBold,
 } from 'react-icons/pi';
 import { ReadingListContext } from '../../context/ReadingListContext';
+import { getBookCoverUrl } from '../../utils/imageHelper';
+import { bookService } from '../../services/api';
 import { playWaxSealCrack, playPaperUnwrap, playRevealChime } from '../../utils/soundEffects';
 
 // Curated atmospheric clues strictly following:
@@ -262,16 +264,14 @@ const DEFAULT_CANDIDATE_BOOKS = [
 
 const BlindDateBanner = ({ books = [] }) => {
   const navigate = useNavigate();
-  const { isBookSaved, toggleBook } = useContext(ReadingListContext);
+  const { isBookSaved, toggleBook, readingList } = useContext(ReadingListContext);
 
-  // Pool of candidate books: prioritize provided catalog books, fallback to curated titles
+  // Pool of candidate books from live database catalog
   const pool = useMemo(() => {
     if (books && books.length > 0) {
-      // Find books that have curated matches first, then append the rest
       const curated = books.filter((b) => CURATED_MYSTERY_CLUES[b.title]);
       const others = books.filter((b) => !CURATED_MYSTERY_CLUES[b.title]);
-      const combined = [...curated, ...others];
-      return combined.length > 0 ? combined : DEFAULT_CANDIDATE_BOOKS;
+      return [...curated, ...others];
     }
     return DEFAULT_CANDIDATE_BOOKS;
   }, [books]);
@@ -279,6 +279,7 @@ const BlindDateBanner = ({ books = [] }) => {
   // Non-repeating book selection tracking
   const [seenIds, setSeenIds] = useState(() => new Set());
   const [currentBook, setCurrentBook] = useState(null);
+  const [aiClues, setAiClues] = useState(null);
   const [activeClueTab, setActiveClueTab] = useState('all'); // 'all' | 'atmosphere' | 'theme'
 
   // Unwrapping stage: 'sealed' | 'compressing' | 'cracking' | 'loosening' | 'peeling' | 'revealed'
@@ -331,11 +332,39 @@ const BlindDateBanner = ({ books = [] }) => {
     }
   }, [books, pool, currentBook]);
 
-  // Derived clues for the currently selected book
+  // Derived clues for the currently selected book (prefers live AI personalized clues, then curated, then derived)
   const clues = useMemo(() => {
+    if (aiClues) return aiClues;
     if (!currentBook) return deriveCluesFromBook(null);
     return CURATED_MYSTERY_CLUES[currentBook.title] || deriveCluesFromBook(currentBook);
-  }, [currentBook]);
+  }, [currentBook, aiClues]);
+
+  // Fetch live personalized clues from backend when currentBook changes
+  useEffect(() => {
+    if (!currentBook?._id || CURATED_MYSTERY_CLUES[currentBook.title]) {
+      setAiClues(null);
+      return;
+    }
+    let mounted = true;
+    const favGenres = Array.from(new Set((readingList || []).map((b) => b.category).filter(Boolean)));
+    bookService
+      .getPersonalizedBlindDate({ bookId: currentBook._id, favoriteGenres: favGenres })
+      .then((res) => {
+        if (!mounted || !res.data) return;
+        if (res.data.atmosphere || res.data.genre || res.data.theme) {
+          setAiClues({
+            atmosphere: res.data.atmosphere || deriveCluesFromBook(currentBook).atmosphere,
+            genre: res.data.genre || deriveCluesFromBook(currentBook).genre,
+            theme: res.data.theme || deriveCluesFromBook(currentBook).theme,
+            tagline: res.data.tagline || 'Chosen dynamically from the live catalog.',
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [currentBook?._id]);
 
   const isSaved = currentBook ? isBookSaved(currentBook._id) : false;
 
@@ -447,169 +476,155 @@ const BlindDateBanner = ({ books = [] }) => {
 
   return (
     <section id="blind-date-section" className="mb-8 sm:mb-10 scroll-mt-24 scroll-reveal-section">
-      {/* Immersive Studio Environment Container - Editorial Noir with Gilded Filigree Frame */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#38151D] via-[#240C12] to-[#16070B] text-[#FAF5ED] p-6 sm:p-8 lg:p-10 xl:p-12 border border-[#C6A16B]/40 shadow-[0_20px_60px_rgba(20,5,10,0.5)]">
-        {/* Inner Gilded Hairline Filigree Frame */}
-        <div className="absolute inset-2 sm:inset-3 rounded-[22px] border border-[#C6A16B]/25 pointer-events-none z-10" />
+      {/* Rich Editorial Magazine Spread with Full-Bleed Photography */}
+      <div className="relative overflow-hidden rounded-3xl bg-[#160F0B] text-[#FAF5ED] p-6 sm:p-8 lg:p-11 border border-[#C6A16B]/35 shadow-[0_24px_64px_rgba(24,14,10,0.32)]">
+        {/* Full-Bleed Atmospheric Photography */}
+        <img
+          src="/images/blind_date_parcel_mockup.jpg"
+          alt="Candlelit books and dried florals"
+          className="absolute inset-0 w-full h-full object-cover object-center scale-105 opacity-75 pointer-events-none select-none"
+        />
 
-        {/* Antique Victorian Gilded Filigree Corner Accents */}
-        <svg className="absolute top-3 left-3 w-6 h-6 text-[#C6A16B]/70 pointer-events-none z-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <path d="M2 14 V4 C2 2.9 2.9 2 4 2 H14 M2 8 H8 V2 M4 4 H6 V6 H4 Z" />
-        </svg>
-        <svg className="absolute top-3 right-3 w-6 h-6 text-[#C6A16B]/70 pointer-events-none z-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <path d="M22 14 V4 C22 2.9 21.1 2 20 2 H10 M22 8 H16 V2 M20 4 H18 V6 H20 Z" />
-        </svg>
-        <svg className="absolute bottom-3 left-3 w-6 h-6 text-[#C6A16B]/70 pointer-events-none z-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <path d="M2 10 V20 C2 21.1 2.9 22 4 22 H14 M2 16 H8 V22 M4 20 H6 V18 H4 Z" />
-        </svg>
-        <svg className="absolute bottom-3 right-3 w-6 h-6 text-[#C6A16B]/70 pointer-events-none z-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <path d="M22 10 V20 C22 21.1 21.1 22 20 22 H10 M22 16 H16 V22 M20 20 H18 V18 H20 Z" />
-        </svg>
+        {/* Editorial Left-to-Right Scrim: High Contrast for Typography, Rich Photo Reveal on Right */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(95deg, rgba(20,12,9,0.96) 0%, rgba(22,13,10,0.86) 48%, rgba(22,13,10,0.42) 100%)',
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#140C09]/80 via-transparent to-[#140C09]/35 pointer-events-none" />
 
-        {/* Cinematic Candlelit Studio Ambience on the right matching Mockup */}
-        <div className="absolute inset-y-0 right-0 w-full sm:w-[55%] md:w-[50%] lg:w-[48%] overflow-hidden pointer-events-none select-none opacity-40 mix-blend-screen">
-          <img
-            src="/images/blind_date_parcel_mockup.jpg"
-            alt="Warm candlelit books and dried florals"
-            className="w-full h-full object-cover object-center"
-          />
-        </div>
-
-        {/* Soft Art-Directed Studio Lighting & Depth Vignettes */}
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-rose-950/30 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-20 -left-20 w-80 h-80 bg-amber-950/25 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_65%_45%,rgba(215,160,110,0.08)_0%,transparent_65%)] pointer-events-none" />
-
-        {/* Two-Column Responsive Layout */}
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-14 items-center">
-          
+        {/* Two-Column Editorial Spread */}
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* =========================================================================
-              LEFT COLUMN: Editorial Hierarchy, Legible Clues & Actions
+              LEFT COLUMN: Magazine Headline, Translucent Folio Clues & Actions
               ========================================================================= */}
           <div className="lg:col-span-7 flex flex-col justify-center text-left order-2 lg:order-1">
-            
-            {/* Eyebrow Label */}
-            <div className="flex items-center gap-2.5 mb-2.5">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7B1826]/85 text-amber-200 border border-amber-300/25 text-[10px] font-mono uppercase tracking-[0.2em] font-bold shadow-xs">
-                <PiHeartFill className="text-xs text-rose-300" />
+            {/* Editorial Eyebrow */}
+            <div className="flex items-center gap-2.5 mb-3 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#8D263B]/80 backdrop-blur-sm text-[#FCE9D0] border border-[#E8C28A]/30 text-[10px] font-mono uppercase tracking-[0.22em] font-bold">
+                <PiHeartFill className="text-xs text-[#F5DEC0]" />
                 <span>Literary Serendipity</span>
               </span>
-              <span className="text-[11px] font-mono text-stone-400">
+              <span className="text-[11px] font-mono tracking-wider text-[#D9C6B2] uppercase">
                 &bull; Blind Date Edition
               </span>
             </div>
 
-            {/* Main Headline */}
-            <h2 className="font-serif text-2xl sm:text-3xl lg:text-[32px] font-bold tracking-tight text-[#FAF5ED] leading-tight">
-              A story chosen by fate.
+            {/* Bold Editorial Serif Headline */}
+            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#FFFBF4] leading-[1.08]">
+              A story chosen{' '}
+              <span className="italic font-normal text-[#E8C28A]">by fate.</span>
             </h2>
 
-            {/* Supporting Copy */}
-            <p className="text-xs sm:text-sm text-stone-300/85 font-serif italic mt-1.5 mb-5 leading-relaxed max-w-xl">
-              Wrapped in tactile kraft paper and sealed in crimson wax. Read the mystery clues, break the seal, and let curiosity introduce your next beloved read.
+            {/* Supporting Editorial Deck */}
+            <p className="text-xs sm:text-sm text-stone-200/90 font-serif italic mt-2.5 mb-6 leading-relaxed max-w-xl">
+              Wrapped in kraft paper and sealed in crimson wax. Read the dispatch clues, break the seal, and let serendipity introduce your next beloved read.
             </p>
 
             {/* Dynamic Content: Sealed Clues vs. Unwrapped Book Details */}
             {unwrappingStage !== 'revealed' ? (
-              /* ================= THE 3 CLEAR, READABLE CLUES ================= */
               <div className="space-y-4">
-                {/* Archival Parchment Clues Plaque matching Mockup */}
-                <div className="rounded-2xl p-4 sm:p-5 bg-gradient-to-b from-[#FAF4EC] to-[#F1E5D5] text-[#1A120B] border border-[#CBB39C] shadow-[0_10px_30px_-5px_rgba(0,0,0,0.45)] relative overflow-hidden">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#D8C4AE] pb-2.5 mb-3.5 flex-wrap">
-                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                {/* Translucent Espresso Glassmorphic Folio */}
+                <div className="rounded-2xl p-4 sm:p-5 bg-[#140D0A]/75 backdrop-blur-md text-[#FAF5ED] border border-[#E8C28A]/25 shadow-[0_14px_34px_rgba(0,0,0,0.4)]">
+                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3 mb-3.5 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <button
                         type="button"
                         onClick={() => setActiveClueTab('all')}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] font-mono uppercase tracking-wider font-bold transition-all cursor-pointer ${
+                        className={`px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider font-semibold transition-all cursor-pointer ${
                           activeClueTab === 'all'
-                            ? 'bg-[#FAF5EB] border border-[#BFA78E] text-[#5A4535] shadow-xs'
-                            : 'bg-[#FAF5EB]/50 border border-[#D5C6B3]/50 text-[#7A6453] hover:bg-[#FAF5EB]/80'
+                            ? 'bg-[#E8C28A] text-[#1A100B]'
+                            : 'bg-white/10 text-stone-300 hover:bg-white/15 hover:text-white'
                         }`}
                       >
-                        <span>🪶 ARCHIVAL MYSTERY CLUES</span>
-                        <span className="text-[9px] text-[#81766D]">&gt;</span>
+                        All Clues
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveClueTab('atmosphere')}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] font-mono uppercase tracking-wider font-medium transition-all cursor-pointer ${
+                        className={`px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider font-semibold transition-all cursor-pointer ${
                           activeClueTab === 'atmosphere'
-                            ? 'bg-[#FAF5EB] border border-[#BFA78E] text-[#5A4535] shadow-xs font-bold'
-                            : 'bg-[#FAF5EB]/50 border border-[#D5C6B3]/50 text-[#7A6453] hover:bg-[#FAF5EB]/80'
+                            ? 'bg-[#E8C28A] text-[#1A100B]'
+                            : 'bg-white/10 text-stone-300 hover:bg-white/15 hover:text-white'
                         }`}
                       >
-                        <span>◎ ATMOSPHERE &amp; SETTING</span>
-                        <span className="text-[9px] text-[#81766D]">&gt;</span>
+                        Atmosphere
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveClueTab('theme')}
-                        className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] font-mono uppercase tracking-wider font-medium transition-all cursor-pointer ${
+                        className={`px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider font-semibold transition-all cursor-pointer ${
                           activeClueTab === 'theme'
-                            ? 'bg-[#FAF5EB] border border-[#BFA78E] text-[#5A4535] shadow-xs font-bold'
-                            : 'bg-[#FAF5EB]/50 border border-[#D5C6B3]/50 text-[#7A6453] hover:bg-[#FAF5EB]/80'
+                            ? 'bg-[#E8C28A] text-[#1A100B]'
+                            : 'bg-white/10 text-stone-300 hover:bg-white/15 hover:text-white'
                         }`}
                       >
-                        <span>✦ LIKELY THEMES</span>
-                        <span className="text-[9px] text-[#81766D]">&gt;</span>
+                        Themes
                       </button>
                     </div>
-                    <span className="text-[9px] sm:text-[10px] font-mono text-[#7A6453] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full bg-[#E8D9C7]/60 border border-[#D0BFAF]/60">
+                    <span className="text-[10px] font-mono text-[#E8C28A] uppercase tracking-wider font-semibold px-2.5 py-0.5 rounded-full bg-white/5 border border-[#E8C28A]/25">
                       Unopened Volume
                     </span>
                   </div>
 
-                  {/* Dynamic Clue Reveal with Highlight Transitions */}
+                  {/* Clue List */}
                   <ul className="space-y-3 font-serif">
-                    {/* Clue 1: Atmosphere / Setting */}
                     {(activeClueTab === 'all' || activeClueTab === 'atmosphere') && (
-                      <li className={`flex items-start gap-3 transition-all duration-300 ${
-                        activeClueTab === 'atmosphere' ? 'bg-[#FAF2E6] p-2.5 rounded-xl border border-[#D5C6B3]' : ''
-                      }`}>
-                        <div className="w-5 h-5 rounded-full bg-[#8D263B]/10 text-[#8D263B] flex items-center justify-center flex-shrink-0 mt-0.5">
-                          <PiCompassBold className="text-[11px]" />
+                      <li
+                        className={`flex items-start gap-3 transition-all duration-300 ${
+                          activeClueTab === 'atmosphere'
+                            ? 'bg-white/5 p-3 rounded-xl border border-[#E8C28A]/20'
+                            : ''
+                        }`}
+                      >
+                        <div className="w-6 h-6 rounded-full bg-[#8D263B]/40 text-[#FCE9D0] border border-[#E8C28A]/25 flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <PiCompassBold className="text-xs" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <span className="text-[9px] sm:text-[10px] font-mono font-bold tracking-wider uppercase text-[#735A47] block">
+                          <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#E8C28A]/90 block">
                             Atmosphere &amp; Setting
                           </span>
-                          <p className="text-[#1A120B] italic font-semibold text-xs sm:text-[13px] leading-relaxed mt-0.5">
+                          <p className="text-[#FAF5ED] italic text-xs sm:text-[13.5px] leading-relaxed mt-0.5">
                             &ldquo;{clues.atmosphere}&rdquo;
                           </p>
                         </div>
                       </li>
                     )}
 
-                    {/* Clue 2: Genre / Narrative Style */}
                     {activeClueTab === 'all' && (
-                      <li className="flex items-start gap-3 pt-2.5 border-t border-[#E6D6C4]/80">
-                        <div className="w-5 h-5 rounded-full bg-[#B26E2B]/10 text-[#B26E2B] flex items-center justify-center flex-shrink-0 mt-0.5">
-                          <PiBookOpenBold className="text-[11px]" />
+                      <li className="flex items-start gap-3 pt-2.5 border-t border-white/10">
+                        <div className="w-6 h-6 rounded-full bg-[#C6A16B]/20 text-[#E8C28A] border border-[#E8C28A]/25 flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <PiBookOpenBold className="text-xs" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <span className="text-[9px] sm:text-[10px] font-mono font-bold tracking-wider uppercase text-[#735A47] block">
+                          <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#E8C28A]/90 block">
                             Narrative Style &amp; Form
                           </span>
-                          <p className="text-[#1A120B] italic font-semibold text-xs sm:text-[13px] leading-relaxed mt-0.5">
+                          <p className="text-[#FAF5ED] italic text-xs sm:text-[13.5px] leading-relaxed mt-0.5">
                             &ldquo;{clues.genre}&rdquo;
                           </p>
                         </div>
                       </li>
                     )}
 
-                    {/* Clue 3: Theme / Reading Mood */}
                     {(activeClueTab === 'all' || activeClueTab === 'theme') && (
-                      <li className={`flex items-start gap-3 transition-all duration-300 ${
-                        activeClueTab === 'theme' ? 'bg-[#FAF2E6] p-2.5 rounded-xl border border-[#D5C6B3]' : 'pt-2.5 border-t border-[#E6D6C4]/80'
-                      }`}>
-                        <div className="w-5 h-5 rounded-full bg-[#5A6E55]/10 text-[#4E6349] flex items-center justify-center flex-shrink-0 mt-0.5">
-                          <PiSparkleBold className="text-[11px]" />
+                      <li
+                        className={`flex items-start gap-3 transition-all duration-300 ${
+                          activeClueTab === 'theme'
+                            ? 'bg-white/5 p-3 rounded-xl border border-[#E8C28A]/20'
+                            : 'pt-2.5 border-t border-white/10'
+                        }`}
+                      >
+                        <div className="w-6 h-6 rounded-full bg-emerald-900/50 text-emerald-200 border border-emerald-400/25 flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <PiSparkleBold className="text-xs" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <span className="text-[9px] sm:text-[10px] font-mono font-bold tracking-wider uppercase text-[#735A47] block">
+                          <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#E8C28A]/90 block">
                             Core Theme &amp; Resonance
                           </span>
-                          <p className="text-[#1A120B] italic font-semibold text-xs sm:text-[13px] leading-relaxed mt-0.5">
+                          <p className="text-[#FAF5ED] italic text-xs sm:text-[13.5px] leading-relaxed mt-0.5">
                             &ldquo;{clues.theme}&rdquo;
                           </p>
                         </div>
@@ -618,84 +633,69 @@ const BlindDateBanner = ({ books = [] }) => {
                   </ul>
                 </div>
 
-                {/* Primary Action Button: Break The Seal */}
-                <div className="pt-2 flex items-center gap-4 flex-wrap">
+                {/* Primary Action Button */}
+                <div className="pt-1 flex items-center gap-4 flex-wrap">
                   <button
                     type="button"
                     onClick={handleBreakSeal}
                     disabled={isAnimating}
                     aria-label="Break the wax seal to reveal the mystery book"
-                    className="group relative inline-flex items-center gap-3 px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-gradient-to-r from-[#9E1F32] via-[#8D263B] to-[#681420] text-[#FFF8F0] font-sans text-xs sm:text-[13px] font-semibold tracking-wide shadow-[0_4px_20px_rgba(158,31,50,0.45)] hover:shadow-[0_8px_28px_rgba(158,31,50,0.6)] border border-[#C23B4E]/40 ring-1 ring-white/15 hover:brightness-105 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200 cursor-pointer overflow-hidden"
+                    className="group relative inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-gradient-to-r from-[#9E1F32] via-[#8D263B] to-[#681420] text-[#FFFDF9] font-sans text-xs sm:text-[13px] font-semibold tracking-wide shadow-[0_8px_28px_rgba(141,38,59,0.5)] hover:shadow-[0_12px_32px_rgba(141,38,59,0.65)] border border-[#E8C28A]/35 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200 cursor-pointer overflow-hidden"
                   >
-                    {/* Subtle ambient shine overlay on hover */}
                     <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/15 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out pointer-events-none" />
-
-                    <span className="w-6 h-6 rounded-full bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center text-amber-200 relative z-10 shadow-xs">
-                      <PiSparkleBold className="text-xs group-hover:rotate-45 transition-transform duration-300" />
-                    </span>
-
-                    <span className="relative z-10 font-medium">Break the Wax Seal</span>
-
-                    <span className="relative z-10 text-white/90 group-hover:translate-x-1 transition-transform duration-200">
-                      <PiArrowRightBold className="text-xs" />
-                    </span>
+                    <PiSparkleBold className="text-sm text-[#F5DEC0] relative z-10 group-hover:rotate-45 transition-transform duration-300" />
+                    <span className="relative z-10">Break the Wax Seal</span>
+                    <PiArrowRightBold className="text-xs relative z-10 group-hover:translate-x-1 transition-transform duration-200" />
                   </button>
 
-                  <div className="flex items-center gap-2 text-[#C9B6A8] text-xs font-mono">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400"></span>
-                    </span>
-                    <span>Or tap the wax medallion directly</span>
-                  </div>
+                  <span className="text-xs font-mono text-[#D9C6B2] flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#E8C28A] animate-pulse" />
+                    <span>Or tap the wax seal directly</span>
+                  </span>
                 </div>
               </div>
             ) : (
-              /* ================= REVEALED BOOK EDITORIAL CARD ================= */
+              /* ================= REVEALED BOOK EDITORIAL SPREAD ================= */
               <div className="space-y-4 animate-fade-in">
-                {/* Revealed Header Banner */}
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 text-xs font-mono font-bold uppercase tracking-wider">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-400/30 text-xs font-mono font-bold uppercase tracking-wider">
                     <PiCheckBold className="text-sm" />
                     <span>Mystery Unwrapped</span>
                   </span>
-                  <span className="text-xs font-mono text-stone-400">
+                  <span className="text-xs font-mono text-[#D9C6B2]">
                     Volume #{currentBook.publishYear || 'Classic'}
                   </span>
                 </div>
 
-                {/* Title & Author */}
                 <div>
-                  <h3 className="font-serif text-2xl sm:text-3xl font-bold text-amber-100 tracking-tight leading-snug">
+                  <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#FCE9D0] tracking-tight leading-snug">
                     {currentBook.title}
                   </h3>
                   <p className="font-serif text-base text-stone-300 mt-1 italic">
-                    by <span className="text-white font-medium">{currentBook.author}</span>
+                    by <span className="text-white font-semibold not-italic">{currentBook.author}</span>
                   </p>
                 </div>
 
-                {/* Metadata Pills */}
                 <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                  <span className="px-2.5 py-1 rounded-md bg-stone-800/80 border border-stone-700 text-stone-300">
+                  <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-stone-200">
                     {currentBook.category || 'Fiction'}
                   </span>
                   {currentBook.pageCount && (
-                    <span className="px-2.5 py-1 rounded-md bg-stone-800/80 border border-stone-700 text-stone-300">
+                    <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-stone-200">
                       {currentBook.pageCount} pages
                     </span>
                   )}
                   {currentBook.averageRating && (
-                    <span className="px-2.5 py-1 rounded-md bg-stone-800/80 border border-stone-700 text-amber-300 flex items-center gap-1">
-                      <PiStarFill className="text-amber-400 text-xs" />
+                    <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[#E8C28A] flex items-center gap-1 font-semibold">
+                      <PiStarFill className="text-[#E8C28A] text-xs" />
                       <span>{currentBook.averageRating} / 5</span>
                     </span>
                   )}
                 </div>
 
-                {/* Synopsis / Tagline */}
-                <div className="bg-[#181114] p-4 rounded-xl border border-stone-800/80 text-stone-300 text-xs sm:text-sm font-serif leading-relaxed italic">
+                <div className="bg-[#140D0A]/75 backdrop-blur-md p-4 rounded-2xl border border-[#E8C28A]/25 text-stone-200 text-xs sm:text-sm font-serif leading-relaxed italic">
                   {clues.tagline && (
-                    <p className="text-amber-200/90 font-medium mb-1.5 not-italic font-mono text-[11px]">
+                    <p className="text-[#E8C28A] font-semibold mb-1 not-italic font-mono text-[11px]">
                       {clues.tagline}
                     </p>
                   )}
@@ -704,46 +704,42 @@ const BlindDateBanner = ({ books = [] }) => {
                   </p>
                 </div>
 
-                {/* Revealed Actions Row: Details, Shelf, Next */}
-                <div className="pt-2 flex flex-wrap items-center gap-3">
-                  {/* View Details */}
+                <div className="pt-1 flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => navigate(`/books/details/${currentBook._id}`)}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-stone-900 font-serif font-semibold text-xs sm:text-sm shadow-md transition-all duration-200 hover:scale-105 active:scale-95"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#FCE9D0] hover:bg-[#F5DEC0] text-[#1A100B] font-sans font-semibold text-xs shadow-md transition-all cursor-pointer"
                   >
-                    <PiEyeBold className="text-base" />
+                    <PiEyeBold className="text-sm" />
                     <span>View Book Details</span>
                   </button>
 
-                  {/* Save to My Shelf */}
                   <button
                     type="button"
                     onClick={handleToggleShelf}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-serif font-semibold border transition-all duration-200 active:scale-95 ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-sans font-semibold border transition-all cursor-pointer ${
                       isSaved
-                        ? 'bg-burgundy text-white border-burgundy shadow-sm'
-                        : 'bg-stone-800/90 hover:bg-stone-700 text-stone-200 border-stone-600'
+                        ? 'bg-[#8D263B] text-white border-[#E8C28A]/40'
+                        : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
                     }`}
                   >
                     {isSaved ? (
                       <>
-                        <PiBookmarkSimpleFill className="text-base text-amber-300" />
+                        <PiBookmarkSimpleFill className="text-sm text-[#E8C28A]" />
                         <span>Saved on Shelf</span>
                       </>
                     ) : (
                       <>
-                        <PiBookmarkSimpleBold className="text-base" />
+                        <PiBookmarkSimpleBold className="text-sm" />
                         <span>Save to My Shelf</span>
                       </>
                     )}
                   </button>
 
-                  {/* Discover Another Mystery */}
                   <button
                     type="button"
                     onClick={handleNextMystery}
-                    className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-mono text-stone-300 hover:text-white bg-transparent hover:bg-stone-800/60 border border-stone-700 transition-all duration-200"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-mono text-stone-200 hover:text-white bg-white/5 hover:bg-white/15 border border-white/15 transition-all cursor-pointer"
                     title="Wrap up a new mystery volume"
                   >
                     <PiArrowsClockwiseBold className="text-sm" />
@@ -752,7 +748,7 @@ const BlindDateBanner = ({ books = [] }) => {
                 </div>
 
                 {saveSuccess && (
-                  <p className="text-xs font-mono text-emerald-400 flex items-center gap-1.5 animate-fade-in">
+                  <p className="text-xs font-mono text-emerald-300 flex items-center gap-1.5 animate-fade-in">
                     <PiCheckBold />
                     <span>Book placed securely into your personal Reading Shelf!</span>
                   </p>
@@ -762,9 +758,9 @@ const BlindDateBanner = ({ books = [] }) => {
           </div>
 
           {/* =========================================================================
-              RIGHT COLUMN: The Large Physical Kraft Parcel & Real Reveal Sequence
+              RIGHT COLUMN: Physical Kraft Parcel Studio Stage
               ========================================================================= */}
-          <div className="lg:col-span-5 flex items-center justify-center lg:justify-end order-1 lg:order-2">
+          <div className="lg:col-span-5 flex items-center justify-center lg:justify-end order-1 lg:order-2 relative">
             
             {/* 3D Tilt Container for Parcel */}
             <div
@@ -794,14 +790,14 @@ const BlindDateBanner = ({ books = [] }) => {
                       {/* Realistic book spine gradient on left */}
                       <div className="absolute top-0 bottom-0 left-0 w-4 bg-gradient-to-r from-black/50 via-white/10 to-transparent z-20 pointer-events-none" />
 
-                      {currentBook.image ? (
+                      {currentBook?.image ? (
                         <img
-                          src={currentBook.image}
+                          src={getBookCoverUrl(currentBook.image, currentBook.title, currentBook.isbn)}
                           alt={currentBook.title}
                           className="w-full h-full object-cover"
                           onError={(e) => {
                             e.target.style.display = 'none';
-                            e.target.nextSibling.style.display = 'flex';
+                            if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
                           }}
                         />
                       ) : null}

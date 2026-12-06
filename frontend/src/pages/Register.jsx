@@ -141,11 +141,11 @@ const Register = () => {
             </p>
 
             {/* Three Feature Badges with Generous Circular Peach Icon Treatments */}
-            <div className="mt-7 sm:mt-8 space-y-4.5 sm:space-y-5">
+            <div className="mt-7 sm:mt-8 space-y-4 sm:space-y-5">
               
               {/* Feature 1 */}
               <div className="flex items-start gap-4 group cursor-pointer">
-                <div className="w-10.5 h-10.5 rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[-4deg] shadow-2xs">
+                <div className="w-[42px] h-[42px] rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[-4deg] shadow-2xs">
                   <PiBookOpenBold className="text-lg" />
                 </div>
                 <div>
@@ -160,7 +160,7 @@ const Register = () => {
 
               {/* Feature 2 */}
               <div className="flex items-start gap-4 group cursor-pointer">
-                <div className="w-10.5 h-10.5 rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[4deg] shadow-2xs">
+                <div className="w-[42px] h-[42px] rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[4deg] shadow-2xs">
                   <PiUsersBold className="text-lg" />
                 </div>
                 <div>
@@ -175,7 +175,7 @@ const Register = () => {
 
               {/* Feature 3 */}
               <div className="flex items-start gap-4 group cursor-pointer">
-                <div className="w-10.5 h-10.5 rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[-6deg] shadow-2xs">
+                <div className="w-[42px] h-[42px] rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[-6deg] shadow-2xs">
                   <PiFeatherBold className="text-lg" />
                 </div>
                 <div>
@@ -321,7 +321,7 @@ const Register = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 sm:h-12.5 rounded-full bg-[#92283F] hover:bg-[#702338] text-white text-[13.5px] sm:text-sm font-semibold tracking-wide flex items-center justify-center gap-2.5 shadow-[0_4px_16px_rgba(146,40,63,0.22)] hover:shadow-[0_6px_22px_rgba(146,40,63,0.32)] cute-press transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-5 group overflow-hidden relative"
+                  className="w-full h-12 sm:h-[50px] rounded-full bg-[#92283F] hover:bg-[#702338] text-white text-[13.5px] sm:text-sm font-semibold tracking-wide flex items-center justify-center gap-2.5 shadow-[0_4px_16px_rgba(146,40,63,0.22)] hover:shadow-[0_6px_22px_rgba(146,40,63,0.32)] cute-press transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-5 group overflow-hidden relative"
                 >
                   {/* Subtle foil gleam across button */}
                   <div className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 animate-foil-gleam" />

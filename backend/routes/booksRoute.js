@@ -6,18 +6,13 @@ import path from 'path';
 import { Readable } from 'stream';
 import { protect, admin } from '../middleware/authMiddleware.js';
 import { auditEmitter } from '../utils/eventBus.js';
+import { storageService } from '../services/storageService.js';
+import { aiService } from '../services/aiService.js';
 
 const router = express.Router();
 
-// Multer storage config
-const storage = multer.diskStorage({
-  destination(req, file, cb) {
-    cb(null, 'public/uploads/');
-  },
-  filename(req, file, cb) {
-    cb(null, `${file.fieldname}-${Date.now()}${path.extname(file.originalname)}`);
-  },
-});
+// Multer memory storage config (streams to Cloudinary or local disk via storageService)
+const storage = multer.memoryStorage();
 
 function checkFileType(file, cb) {
   const filetypes = /jpg|jpeg|png|webp/;
@@ -115,7 +110,13 @@ router.post('/', protect, upload.single('image'), async (request, response, next
     };
 
     if (request.file) {
-      newBook.image = `/uploads/${request.file.filename}`;
+      const uploaded = await storageService.uploadCoverImage(
+        request.file.buffer,
+        request.file.originalname,
+        request.file.mimetype
+      );
+      newBook.image = uploaded.url;
+      newBook.imagePublicId = uploaded.publicId;
     }
 
     const book = await Book.create(newBook);
@@ -205,6 +206,105 @@ router.get('/', async (request, response, next) => {
   }
 });
 
+// @route   POST /books/ai-search
+// @desc    Natural-language AI literary search
+// @access  Public
+router.post('/ai-search', async (request, response, next) => {
+  try {
+    const { query, limit = 8 } = request.body || {};
+    if (!query || !String(query).trim()) {
+      return response.status(400).json({ message: 'Please provide a literary search query.' });
+    }
+    const books = await Book.find({}).lean();
+    const searchResult = await aiService.semanticSearchBooks(String(query).trim(), books, Number(limit) || 8);
+    return response.status(200).json(searchResult);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @route   GET /books/recommendations/mood
+// @desc    Mood-based personalized literary recommendations
+// @access  Public
+router.get('/recommendations/mood', async (request, response, next) => {
+  try {
+    const mood = String(request.query.mood || 'Dark Academia');
+    const favoriteCategories = request.query.favorites
+      ? String(request.query.favorites).split(',').map((s) => s.trim())
+      : [];
+    const books = await Book.find({}).lean();
+    const recResult = await aiService.recommendByMood(mood, books, favoriteCategories, 6);
+    return response.status(200).json(recResult);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @route   POST /books/blind-date/personalized
+// @desc    Generate personalized, spoiler-free Blind Date clues for a candidate book
+// @access  Public
+router.post('/blind-date/personalized', async (request, response, next) => {
+  try {
+    const { bookId, favoriteGenres = [], excludeIds = [] } = request.body || {};
+    let candidate = null;
+    if (bookId && mongoose.Types.ObjectId.isValid(bookId)) {
+      candidate = await Book.findById(bookId).lean();
+    }
+    if (!candidate) {
+      const pool = await Book.find({ _id: { $nin: excludeIds.filter((id) => mongoose.Types.ObjectId.isValid(id)) } }).lean();
+      if (pool.length > 0) {
+        candidate = pool[Math.floor(Math.random() * pool.length)];
+      }
+    }
+    if (!candidate) {
+      return response.status(404).json({ message: 'No candidate books available for Blind Date.' });
+    }
+    const clueData = await aiService.generateBlindDateClues(candidate, { favoriteGenres });
+    return response.status(200).json({
+      book: candidate,
+      ...clueData,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @route   POST /books/ai/autofill
+// @desc    Auto-fill book metadata from title, ISBN, or cover image using Gemini
+// @access  Private
+router.post('/ai/autofill', protect, async (request, response, next) => {
+  try {
+    const { title = '', isbn = '', imageBase64 = '', mimeType = 'image/jpeg' } = request.body || {};
+    if (!title && !isbn && !imageBase64) {
+      return response.status(400).json({ message: 'Provide a title, ISBN, or cover image.' });
+    }
+    const result = await aiService.autofillBookMetadata({ title, isbn, imageBase64, mimeType });
+    return response.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @route   GET /books/:id/ai-insights
+// @desc    Get Gemini "Should I Read This?" fit check & review synthesis
+// @access  Public
+router.get('/:id/ai-insights', async (request, response, next) => {
+  try {
+    const { id } = request.params;
+    const book = mongoose.Types.ObjectId.isValid(id) ? await Book.findById(id).lean() : null;
+    if (!book) {
+      return response.status(404).json({ message: 'Book not found' });
+    }
+    const favGenres = request.query.favorites
+      ? String(request.query.favorites).split(',').map((s) => s.trim())
+      : [];
+    const insights = await aiService.analyzeBookInsights({ book, favoriteGenres: favGenres });
+    return response.status(200).json(insights);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // @route   GET /books/:id
 // @desc    Get One Book from database by id with populated fields
 // @access  Public
@@ -272,7 +372,17 @@ router.put('/:id', protect, admin, upload.single('image'), async (request, respo
     };
 
     if (request.file) {
-      updateData.image = `/uploads/${request.file.filename}`;
+      const existing = await Book.findById(id).select('imagePublicId');
+      if (existing?.imagePublicId) {
+        await storageService.deleteAsset(existing.imagePublicId, 'image');
+      }
+      const uploaded = await storageService.uploadCoverImage(
+        request.file.buffer,
+        request.file.originalname,
+        request.file.mimetype
+      );
+      updateData.image = uploaded.url;
+      updateData.imagePublicId = uploaded.publicId;
     }
 
     const result = await Book.findByIdAndUpdate(id, updateData, { new: true })
@@ -308,6 +418,10 @@ router.delete('/:id', protect, admin, async (request, response, next) => {
 
     if (!result) {
       return response.status(404).json({ message: 'Book not found' });
+    }
+
+    if (result.imagePublicId) {
+      await storageService.deleteAsset(result.imagePublicId, 'image');
     }
 
     auditEmitter.logEvent('book:deleted', {

@@ -3,19 +3,13 @@ import BookPinCard from './BookPinCard';
 import EditorialQuoteTile from './EditorialQuoteTile';
 
 /**
- * BooksMasonry — Authentic Pinterest-Style Discovery Layout
+ * BooksMasonry — Authentic Pinterest-Style Discovery Waterfall
  *
- * Implements a true row-ordered waterfall column masonry system:
- * - Distributes books left-to-right across responsive columns
- * - Staggers card heights naturally according to actual cover dimensions
- * - When a collection is selected (e.g. 2–3 books), caps column count and centers them
- *   at natural pin width (~260–290px) without giant stretched cards or blank columns
- * - Completely eliminates hover-induced layout shifts
+ * - Distributes books left-to-right across responsive columns (1 to 5 cols)
+ * - Supports optional AI semantic match annotations per book
+ * - Uses modern CSS sibling-index() stagger cascades & View Transitions
  */
-const BooksMasonry = ({ books = [], isCollectionActive = false }) => {
-  if (!books || books.length === 0) return null;
-
-  // Responsive column count matching Pinterest density
+const BooksMasonry = ({ books = [], isCollectionActive = false, aiMatchMap = null }) => {
   const [windowWidth, setWindowWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1200
   );
@@ -36,7 +30,6 @@ const BooksMasonry = ({ books = [], isCollectionActive = false }) => {
     };
   }, []);
 
-  // Determine standard Pinterest column count based on available screen width
   const responsiveColumns = useMemo(() => {
     if (windowWidth < 520) return 1;
     if (windowWidth < 780) return 2;
@@ -45,46 +38,37 @@ const BooksMasonry = ({ books = [], isCollectionActive = false }) => {
     return 5;
   }, [windowWidth]);
 
-  // When filtered to a small collection (e.g. 1–3 books), cap columns to avoid
-  // giant stretched posters and ensure books appear side-by-side in row 1
-  const columnCount = Math.max(1, Math.min(responsiveColumns, books.length));
+  const columnCount = Math.max(1, Math.min(responsiveColumns, books.length || 1));
 
-  // Prepare items list: interleave editorial quote tiles ONLY in full catalog browsing
   const items = useMemo(() => {
     if (isCollectionActive || books.length < 8) {
       return books.map((book, idx) => ({
         type: 'book',
         book,
         key: book._id || idx,
-        isFeatured: typeof book.isFeatured === 'boolean' ? book.isFeatured : idx % 6 === 2,
+        isFeatured: Boolean(book.isFeatured),
         index: idx,
       }));
     }
 
-    // Interleave quotes at widely spaced intervals so they never cluster together
     const list = [];
     let quoteIndex = 0;
     books.forEach((book, idx) => {
-      if (idx === 4) {
-        list.push({ type: 'quote', quoteIndex: quoteIndex++, key: 'quote-0' });
-      } else if (idx === 11) {
-        list.push({ type: 'quote', quoteIndex: quoteIndex++, key: 'quote-1' });
-      } else if (idx === 18) {
-        list.push({ type: 'quote', quoteIndex: quoteIndex++, key: 'quote-2' });
+      if (idx === 4 || idx === 11 || idx === 18) {
+        list.push({ type: 'quote', quoteIndex: quoteIndex++, key: `quote-${quoteIndex}` });
       }
 
       list.push({
         type: 'book',
         book,
         key: book._id || idx,
-        isFeatured: typeof book.isFeatured === 'boolean' ? book.isFeatured : idx % 6 === 2,
+        isFeatured: Boolean(book.isFeatured),
         index: idx,
       });
     });
     return list;
   }, [books, isCollectionActive]);
 
-  // Distribute items across columns in left-to-right round-robin order
   const columns = useMemo(() => {
     const cols = Array.from({ length: columnCount }, () => []);
     items.forEach((item, index) => {
@@ -93,14 +77,15 @@ const BooksMasonry = ({ books = [], isCollectionActive = false }) => {
     return cols;
   }, [items, columnCount]);
 
-  // Constrain container width for small collections so pins remain at standard Pinterest width (~270px)
   const containerMaxWidth = useMemo(() => {
-    if (columnCount === 1) return 'max-w-[320px]';
-    if (columnCount === 2) return 'max-w-[620px]';
-    if (columnCount === 3) return 'max-w-[940px]';
-    if (columnCount === 4) return 'max-w-[1260px]';
-    return 'max-w-[1540px]';
+    if (columnCount === 1) return 'max-w-[340px]';
+    if (columnCount === 2) return 'max-w-[640px]';
+    if (columnCount === 3) return 'max-w-[960px]';
+    if (columnCount === 4) return 'max-w-[1280px]';
+    return 'max-w-[1560px]';
   }, [columnCount]);
+
+  if (!books || books.length === 0) return null;
 
   return (
     <div className={`w-full mx-auto ${containerMaxWidth} transition-all duration-300`}>
@@ -108,24 +93,33 @@ const BooksMasonry = ({ books = [], isCollectionActive = false }) => {
         {columns.map((colItems, colIdx) => (
           <div
             key={colIdx}
-            className="flex-1 min-w-0 max-w-[310px] flex flex-col gap-5 sm:gap-6"
+            className="stagger-grid flex-1 min-w-0 max-w-[310px] flex flex-col gap-5 sm:gap-6"
           >
-            {colItems.map((item) => {
+            {colItems.map((item, rowIdx) => {
               if (item.type === 'quote') {
                 return (
-                  <div key={item.key} className="scroll-reveal-card">
-                    <EditorialQuoteTile
-                      quoteIndex={item.quoteIndex}
-                    />
+                  <div
+                    key={item.key}
+                    style={{ '--stagger-index': Math.min(colIdx + rowIdx * 2, 8) }}
+                    className="anim-cascade-in scroll-reveal-card"
+                  >
+                    <EditorialQuoteTile quoteIndex={item.quoteIndex} />
                   </div>
                 );
               }
+              const aiMeta = aiMatchMap?.get(item.book._id);
               return (
-                <div key={item.key} className="scroll-reveal-card">
+                <div
+                  key={item.key}
+                  style={{ '--stagger-index': Math.min(colIdx + rowIdx * 2, 8) }}
+                  className="anim-cascade-in scroll-reveal-card"
+                >
                   <BookPinCard
                     book={item.book}
                     index={item.index}
                     isFeatured={item.isFeatured}
+                    aiReason={aiMeta?.aiReason || null}
+                    matchScore={aiMeta?.matchScore || null}
                   />
                 </div>
               );

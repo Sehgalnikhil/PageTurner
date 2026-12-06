@@ -1,0 +1,39 @@
+name: Deploy PageTurner
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-push-backend-image:
+    name: Build & Push Backend Docker Image (GHCR)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/pageturner-backend:latest,ghcr.io/${{ github.repository_owner }}/pageturner-backend:${{ github.sha }}
+
+  trigger-hosting-webhooks:
+    name: Trigger Render / Netlify Deploy Hooks
+    needs: build-and-push-backend-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Backend Deploy Hook (if configured)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+        run: curl -fsSL -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+      - name: Trigger Frontend Netlify Build Hook (if configured)
+        if: ${{ secrets.NETLIFY_BUILD_HOOK_URL != '' }}
+        run: curl -fsSL -X POST -d '{}' "${{ secrets.NETLIFY_BUILD_HOOK_URL }}"

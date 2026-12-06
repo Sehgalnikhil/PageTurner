@@ -10,6 +10,9 @@ import authRoute from './routes/authRoute.js';
 import systemRoute from './routes/systemRoute.js';
 import adminRoute from './routes/adminRoute.js';
 import communityRoute from './routes/communityRoute.js';
+import readerRoute from './routes/readerRoute.js';
+import billingRoute from './routes/billingRoute.js';
+import razorpayRoute from './routes/razorpayRoute.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 import { seedDemoUsers } from './utils/seedDemoUsers.js';
 import { seedComprehensiveBooks } from './utils/seedComprehensiveBooks.js';
@@ -20,8 +23,14 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
+// Mount Stripe raw-body webhook before JSON parser
+app.use('/billing/webhook', (req, res, next) => billingRoute(req, res, next));
+
 // Body Parsing Middleware (support generous payloads for high-res reader portraits & avatars)
-app.use(express.json({ limit: '50mb' }));
+app.use((req, res, next) => {
+  if (req.originalUrl === '/billing/webhook') return next();
+  return express.json({ limit: '50mb' })(req, res, next);
+});
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // CORS Middleware
@@ -81,6 +90,9 @@ app.use('/auth', authRoute);
 app.use('/system', systemRoute);
 app.use('/admin', adminRoute);
 app.use('/community', communityRoute);
+app.use('/reader', readerRoute);
+app.use('/billing', billingRoute);
+app.use('/api', razorpayRoute);
 
 // Centralized error handling
 app.use(notFound);

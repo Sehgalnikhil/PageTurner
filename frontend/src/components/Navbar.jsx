@@ -29,6 +29,7 @@ import { AuthContext } from '../context/AuthContext';
 import { ReadingListContext } from '../context/ReadingListContext';
 import { adminService, bookService } from '../services/api';
 import { startAmbientSound, stopAmbientSound } from '../utils/soundEffects';
+import { useLiveStream } from '../utils/liveEvents';
 import CommandKModal from './common/CommandKModal';
 import BookplateModal from './home/BookplateModal';
 import ReaderPassportModal from './ReaderPassportModal';
@@ -48,6 +49,16 @@ const Navbar = ({ totalBooks = 0 }) => {
   const { user, logout, isAdmin } = useContext(AuthContext);
   const { count: bookmarkCount, setIsDrawerOpen } = useContext(ReadingListContext);
   const location = useLocation();
+
+  // Real-time SSE connection & live announcement sync
+  const { status: liveStatus, activeReaders } = useLiveStream({
+    'announcement:updated': (payload) => {
+      if (payload?.announcement) {
+        setAnnouncement(payload.announcement);
+        setAnnouncementDismissed(false);
+      }
+    },
+  });
 
   // Scroll Progress Tracking for Editorial Reading Journey Bar
   useEffect(() => {
@@ -110,7 +121,7 @@ const Navbar = ({ totalBooks = 0 }) => {
       {announcement?.active && !announcementDismissed && (
         <div
           className={`w-full py-2 px-4 text-xs flex items-center justify-between relative transition-all duration-300 z-50 ${announcement.tone === 'burgundy'
-            ? 'bg-gradient-to-r from-[#67202F] via-[#8D263B] to-[#67202F] text-[#FFFDFA] border-b border-[#521724]/40 shadow-xs'
+            ? 'bg-gradient-to-r from-[#570D25] via-[#8F1738] to-[#570D25] text-[#FAF6EE] border-b border-[#570D25]/50 shadow-xs'
             : announcement.tone === 'amber'
               ? 'bg-[#FAF5ED] text-[#302A27] border-b border-[#E8DED1] shadow-2xs'
               : 'bg-gradient-to-r from-[#141118] via-[#1E1924] to-[#141118] text-[#EDE4D8] border-b border-[#352D3C] shadow-xs'
@@ -175,45 +186,51 @@ const Navbar = ({ totalBooks = 0 }) => {
         </div>
       )}
 
-      <header className="sticky top-0 z-40 bg-[#F7F3EC]/95 backdrop-blur-md border-b border-[#E8DED1] transition-colors duration-150 w-full overflow-x-clip">
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-[72px] sm:h-[78px] gap-3">
+      <header className="sticky top-0 z-40 bg-[#F7F3EC]/95 backdrop-blur-md border-b border-[#E8DED1] transition-colors duration-150 w-full">
+        <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6">
+          <div className="flex items-center justify-between h-[68px] sm:h-[72px] gap-2 lg:gap-3">
 
             {/* 1. BRAND & NAVIGATION (LEFT CLUSTER) */}
-            <div className="flex items-center gap-3 lg:gap-4 xl:gap-6 flex-shrink-0 min-w-0">
+            <div className="flex items-center gap-2 lg:gap-3 flex-shrink-0">
               <Link to="/" className="group flex items-center py-0.5 flex-shrink-0" title="PageTurner — Return to Sanctuary">
                 {/* Official Full PageTurner Logo Artwork & Typography */}
                 <img
                   src="/images/pageturner-full-transparent.png"
                   alt="PageTurner"
-                  className="h-[52px] sm:h-[62px] w-auto object-contain transition-transform duration-300 group-hover:scale-105 filter drop-shadow-[0_2px_8px_rgba(60,30,15,0.12)]"
+                  className="h-[44px] sm:h-[48px] w-auto object-contain transition-transform duration-300 group-hover:scale-105 filter drop-shadow-[0_2px_8px_rgba(60,30,15,0.12)]"
                 />
               </Link>
 
-              {/* NAVIGATION ROW (Matches Mockup) */}
-              <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 flex-shrink-0" aria-label="Main Navigation">
+              {/* NAVIGATION ROW */}
+              <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 flex-shrink-0" aria-label="Main Navigation">
                 {/* Discover with soft pill background */}
                 <Link
                   to="/"
-                  className={`text-[13px] font-sans transition-all duration-150 px-3.5 py-1.5 rounded-full flex items-center gap-1.5 ${isDiscoverActive
+                  className={`text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap transition-all duration-150 px-2.5 xl:px-3 py-1.5 rounded-full flex items-center gap-1.5 ${isDiscoverActive
                     ? 'bg-[#EAE0D2] text-[#2C1E18] font-semibold border border-[#D5C4B0] shadow-sm'
                     : 'text-[#5C4F46] hover:text-[#8D263B] hover:bg-[#8D263B]/5 font-medium'
                     }`}
                 >
-                  <PiHouseBold className="text-xs text-[#8D263B]" />
+                  <PiHouseBold className="text-xs text-[#8D263B] flex-shrink-0" />
                   <span>Discover</span>
                 </Link>
 
-                {/* My Shelf with crimson pill count indicator */}
+                {/* My Shelf with real live crimson pill count indicator */}
                 <button
                   type="button"
                   onClick={() => setIsDrawerOpen(true)}
-                  className="text-[13px] font-sans font-medium text-[#5C4F46] hover:text-[#8D263B] transition-colors flex items-center gap-1.5 cursor-pointer py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 group/shelf"
+                  className="text-[12.5px] xl:text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8D263B] transition-colors flex items-center gap-1.5 cursor-pointer py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 group/shelf"
                   title="Open My Personal Reading Shelf"
                 >
                   <span>My Shelf</span>
-                  <span className="w-4 h-4 rounded-full bg-[#7D1D2D] text-white text-[10px] font-mono font-bold flex items-center justify-center shadow-xs">
-                    {bookmarkCount > 0 ? bookmarkCount : 6}
+                  <span
+                    className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono font-bold flex items-center justify-center shadow-xs transition-colors ${
+                      bookmarkCount > 0
+                        ? 'bg-[#7D1D2D] text-white'
+                        : 'bg-[#EAE0D2] text-[#6E5F53]'
+                    }`}
+                  >
+                    {bookmarkCount}
                   </span>
                 </button>
 
@@ -221,7 +238,7 @@ const Navbar = ({ totalBooks = 0 }) => {
                 <button
                   type="button"
                   onClick={() => setShowAtmosphereDrawer(true)}
-                  className="text-[13px] font-sans font-medium text-[#5C4F46] hover:text-[#8D263B] transition-colors py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 cursor-pointer"
+                  className="text-[12.5px] xl:text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8D263B] transition-colors py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 cursor-pointer"
                   title="Explore 6 Curated Atmospheric Anthologies"
                 >
                   Collections
@@ -231,7 +248,7 @@ const Navbar = ({ totalBooks = 0 }) => {
                 <button
                   type="button"
                   onClick={() => setShowBookplate(true)}
-                  className="text-[13px] font-sans font-medium text-[#5C4F46] hover:text-[#8D263B] transition-colors py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 cursor-pointer"
+                  className="hidden 2xl:inline-flex text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8D263B] transition-colors py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 cursor-pointer"
                   title="Create Custom Vintage Ex-Libris Bookplates"
                 >
                   Bookplates
@@ -241,34 +258,44 @@ const Navbar = ({ totalBooks = 0 }) => {
                 <Link
                   to="/community"
                   state={{ fromNavbar: true, triggerTimestamp: Date.now() }}
-                  className={`text-[13px] font-sans py-1.5 px-2.5 rounded-full flex items-center gap-1.5 transition-colors ${location.pathname === '/community'
+                  className={`text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap py-1.5 px-2.5 rounded-full flex items-center gap-1.5 transition-colors ${location.pathname === '/community'
                     ? 'text-[#8D263B] font-semibold bg-[#8D263B]/5'
                     : 'text-[#5C4F46] hover:text-[#8D263B] hover:bg-[#8D263B]/5 font-medium'
                     }`}
                 >
-                  <PiColumnsBold className="text-xs text-[#8D263B]" />
+                  <PiColumnsBold className="text-xs text-[#8D263B] flex-shrink-0" />
                   <span>The Salon</span>
+                </Link>
+
+                <Link
+                  to="/pricing"
+                  className={`anim-spring-press anim-ink-underline text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap py-1.5 px-2.5 xl:px-3 rounded-full flex items-center gap-1 transition-all ${location.pathname === '/pricing'
+                    ? 'anim-wax-halo text-[#8F1738] font-semibold bg-[#F8E2DF] border border-[#8F1738]/20 shadow-2xs'
+                    : 'text-[#8F1738] hover:bg-[#F8E2DF]/70 font-semibold'
+                    }`}
+                >
+                  <span>✦ Patron</span>
                 </Link>
 
                 {/* Admin Curator Desk Link */}
                 {isAdmin && (
                   <Link
                     to="/admin"
-                    className={`text-[13px] font-sans transition-colors flex items-center gap-1.5 py-1.5 px-2.5 rounded-full ${location.pathname === '/admin'
+                    className={`text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap transition-colors flex items-center gap-1.5 py-1.5 px-2.5 rounded-full ${location.pathname === '/admin'
                       ? 'text-[#8D263B] font-semibold bg-[#8D263B]/5'
                       : 'text-[#9E7A3E] hover:text-[#8D263B] hover:bg-[#8D263B]/5 font-medium'
                       }`}
                     title="Curator Studio & Admin Desk"
                   >
-                    <PiCrownBold className="text-xs text-[#C6A16B]" />
-                    <span>Curator Desk</span>
+                    <PiCrownBold className="text-xs text-[#C6A16B] flex-shrink-0" />
+                    <span className="hidden xl:inline">Curator</span>
                   </Link>
                 )}
               </nav>
             </div>
 
-            {/* 2. RIGHT TOOLBAR: SEARCH, VIBES, + ADD BOOK, PROFILE (Clean unified gap and heights) */}
-            <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
+            {/* 2. RIGHT TOOLBAR: SEARCH, VIBES, + ADD BOOK, PROFILE */}
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
 
               {/* Desktop Omnisearch Capsule */}
               <div className="hidden md:flex items-center">
@@ -276,12 +303,12 @@ const Navbar = ({ totalBooks = 0 }) => {
                   type="button"
                   onClick={() => setShowCommandK(true)}
                   title="Omnisearch (⌘K)"
-                  className="h-9 w-[185px] lg:w-[215px] xl:w-[245px] rounded-full border border-[#DFCBB5] bg-[#FFFDF9] hover:border-[#C6A16B] hover:bg-[#FAF6EE] px-3.5 flex items-center justify-between text-left transition-all duration-200 cursor-pointer shadow-xs group"
+                  className="h-9 w-[140px] xl:w-[165px] 2xl:w-[180px] rounded-full border border-[#DFCBB5] bg-[#FFFDF9] hover:border-[#C6A16B] hover:bg-[#FAF6EE] px-3 flex items-center justify-between text-left transition-all duration-200 cursor-pointer shadow-xs group"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <PiMagnifyingGlassBold className="text-[#81766D] group-hover:text-[#8D263B] text-[13px] flex-shrink-0 transition-colors" />
-                    <span className="text-[12px] lg:text-[13px] text-[#81766D] group-hover:text-[#302A27] font-sans font-normal truncate transition-colors">
-                      Search books, authors...
+                    <span className="text-[12px] text-[#81766D] group-hover:text-[#302A27] font-sans font-normal truncate transition-colors">
+                      Search books...
                     </span>
                   </div>
                   <kbd className="px-1.5 py-0.5 rounded-full bg-[#EFE8DC] border border-[#DFCBB5] text-[10px] font-mono text-[#7A6C60] font-semibold flex-shrink-0 ml-1">
@@ -307,7 +334,7 @@ const Navbar = ({ totalBooks = 0 }) => {
                   type="button"
                   onClick={handleCycleAmbient}
                   title={`Atmospheric Soundscape: ${ambientSound === 'off' ? 'Off (Click to play)' : ambientSound.charAt(0).toUpperCase() + ambientSound.slice(1)}`}
-                  className={`hidden sm:flex items-center gap-1.5 h-9 px-3.5 rounded-full border transition-all duration-200 cursor-pointer shadow-xs flex-shrink-0 text-[12px] lg:text-[13px] font-sans font-medium ${ambientSound !== 'off'
+                  className={`hidden sm:flex items-center gap-1.5 h-9 px-2.5 xl:px-3 rounded-full border transition-all duration-200 cursor-pointer shadow-xs flex-shrink-0 text-[12px] font-sans font-medium whitespace-nowrap ${ambientSound !== 'off'
                     ? 'border-[#8D263B] bg-[#8D263B]/10 text-[#8D263B]'
                     : 'border-[#DFCBB5] bg-[#FFFDF9] hover:bg-[#FAF6EE] hover:border-[#C6A16B] text-[#5C4F46] hover:text-[#2C1E18]'
                     }`}
@@ -345,7 +372,7 @@ const Navbar = ({ totalBooks = 0 }) => {
                   ) : (
                     <>
                       <PiSpeakerHighBold className="text-sm text-[#7A6C60] group-hover:text-[#2C1E18]" />
-                      <span>Vibes</span>
+                      <span className="hidden 2xl:inline">Vibes</span>
                     </>
                   )}
                 </button>
@@ -355,10 +382,10 @@ const Navbar = ({ totalBooks = 0 }) => {
               {user && (
                 <Link
                   to="/books/create"
-                  className="h-9 px-4 rounded-full bg-[#8D263B] hover:bg-[#731D2E] active:scale-[0.98] text-[#FFFDF9] text-[12px] lg:text-[13px] font-sans font-semibold flex items-center gap-1.5 flex-shrink-0 shadow-xs hover:shadow-sm transition-all duration-200 group/addbtn"
+                  className="h-9 px-3 xl:px-3.5 rounded-full bg-[#8D263B] hover:bg-[#731D2E] active:scale-[0.98] text-[#FFFDF9] text-[12px] xl:text-[13px] font-sans font-semibold flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap shadow-xs hover:shadow-sm transition-all duration-200 group/addbtn"
                 >
                   <PiPlusBold className="text-xs transition-transform duration-300 group-hover/addbtn:rotate-90" />
-                  <span className="tracking-wide">Add Book</span>
+                  <span className="tracking-wide">Add<span className="hidden xl:inline"> Book</span></span>
                 </Link>
               )}
 
@@ -427,9 +454,9 @@ const Navbar = ({ totalBooks = 0 }) => {
           </div>
         </div>
 
-        {/* MOBILE SLIDE-DOWN DRAWER */}
+        {/* MOBILE & TABLET SLIDE-DOWN DRAWER */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[#E8DED1] bg-[#F7F3EC] px-5 py-4 transition-all">
+          <div className="lg:hidden border-t border-[#E8DED1] bg-[#F7F3EC] px-5 py-4 transition-all animate-fade-in">
             <nav className="flex flex-col gap-1.5">
               <Link
                 to="/"

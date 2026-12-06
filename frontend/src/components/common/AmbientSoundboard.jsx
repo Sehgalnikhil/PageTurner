@@ -14,6 +14,7 @@ import { useSnackbar } from 'notistack';
 import { AuthContext } from '../../context/AuthContext';
 import { ambientAudio } from '../../utils/ambientAudioEngine';
 import { communityService } from '../../services/api';
+import { useLiveStream } from '../../utils/liveEvents';
 import {
   playWaxSealCrack,
   playPaperUnwrap,
@@ -36,9 +37,9 @@ const AmbientSoundboard = ({ parlourSlug = 'gothic', parlourTitle = 'The Gothic 
   const [timerRunning, setTimerRunning] = useState(false);
   const [hasCompleted, setHasCompleted] = useState(false);
 
-  const currentUserName = user?.username || 'Curator Admin';
+  const currentUserName = user?.username || 'Sanctuary Guest';
   const currentUserAvatar = user?.avatar || '/images/eleanor-avatar.jpg';
-  const currentUserEmail = user?.email || 'nikhilsehgal1806@gmail.com';
+  const currentUserEmail = user?.email || '';
 
   // Fetch live sprint from MongoDB
   const fetchSprint = async () => {
@@ -58,6 +59,14 @@ const AmbientSoundboard = ({ parlourSlug = 'gothic', parlourTitle = 'The Gothic 
   useEffect(() => {
     fetchSprint();
   }, [parlourSlug]);
+
+  useLiveStream({
+    'sprint:joined': (payload) => {
+      if (payload?.parlourSlug === parlourSlug && payload?.sprint) {
+        setSprint(payload.sprint);
+      }
+    },
+  });
 
   // Sprint countdown timer effect
   useEffect(() => {

@@ -12,6 +12,7 @@ import {
 import { useSnackbar } from 'notistack';
 import { AuthContext } from '../../context/AuthContext';
 import { communityService } from '../../services/api';
+import { useLiveStream } from '../../utils/liveEvents';
 import {
   playWaxSealCrack,
   playPaperUnwrap,
@@ -35,8 +36,8 @@ const MarginaliaBoard = ({ onOpenLetterModal = null }) => {
   const [annotation, setAnnotation] = useState('');
 
   const currentUserIdentifier =
-    user?.email || user?.username || 'nikhilsehgal1806@gmail.com';
-  const currentUserName = user?.username || 'Curator Admin';
+    user?.email || user?.username || 'guest_reader';
+  const currentUserName = user?.username || 'Sanctuary Guest';
   const currentUserAvatar = user?.avatar || '/images/eleanor-avatar.jpg';
 
   const fetchMarginalia = async () => {
@@ -56,6 +57,27 @@ const MarginaliaBoard = ({ onOpenLetterModal = null }) => {
   useEffect(() => {
     fetchMarginalia();
   }, []);
+
+  // Real-time SSE sync for marginalia notes and wax seal reactions
+  useLiveStream({
+    'marginalia:created': (item) => {
+      if (!item?._id) return;
+      setMarginaliaList((prev) => {
+        if (prev.some((m) => (m._id || m.id) === item._id)) return prev;
+        return [item, ...prev];
+      });
+    },
+    'marginalia:reacted': (payload) => {
+      if (!payload?.id) return;
+      setMarginaliaList((prev) =>
+        prev.map((m) =>
+          (m._id || m.id) === payload.id
+            ? { ...m, waxReactions: payload.waxReactions }
+            : m
+        )
+      );
+    },
+  });
 
   // Handle wax reaction toggle
   const handleReact = async (id, reactionType) => {

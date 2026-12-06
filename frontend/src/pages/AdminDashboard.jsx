@@ -512,35 +512,33 @@ const AdminDashboard = () => {
         <div className="max-w-7xl mx-auto">
           {/* Top greeting pill & quick badges */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 text-xs">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F7F3EC] border border-[#E8DED1] shadow-subtle">
-              <span className="w-2 h-2 rounded-full bg-[#8D263B]" />
-              <span className="font-serif font-medium text-[#302A27]">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="font-serif font-semibold text-[#2A1E17]">
                 Curator Station &bull; {user?.username || 'Librarian'}
               </span>
               <span className="text-[#81766D]/50">&bull;</span>
-              <span className="text-[11px] font-mono text-[#81766D]">
-                Catalog Engine Active
+              <span className="text-[11px] font-mono text-[#6E5F53]">
+                Catalog Engine Live
               </span>
             </div>
 
             <div className="flex items-center gap-2">
-              {/* Snapshot Backup Download */}
               <a
                 href={adminService.getBackupJsonUrl()}
                 download
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFFDFA] hover:bg-[#F7F3EC] border border-[#E8DED1] text-[#302A27] hover:text-[#8D263B] text-xs font-medium shadow-subtle transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[#FFFDF9] hover:bg-[#F3EBDD] border border-[#DFCBB5] text-[#2A1E17] hover:text-[#8D263B] text-xs font-medium shadow-2xs transition-all cursor-pointer"
                 title="Download JSON backup snapshot"
               >
-                <PiDownloadSimpleBold className="text-xs" />
+                <PiDownloadSimpleBold className="text-xs text-[#8D263B]" />
                 <span>Backup JSON</span>
               </a>
 
-              {/* Refresh Desk */}
               <button
                 type="button"
                 onClick={() => loadDashboardData(false)}
                 disabled={refreshing}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFFDFA] hover:bg-[#F7F3EC] border border-[#E8DED1] text-[#302A27] hover:text-[#8D263B] text-xs font-medium shadow-subtle transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[#FFFDF9] hover:bg-[#F3EBDD] border border-[#DFCBB5] text-[#2A1E17] hover:text-[#8D263B] text-xs font-medium shadow-2xs transition-all cursor-pointer"
               >
                 <PiArrowClockwiseBold className={`text-xs ${refreshing ? 'animate-spin text-[#8D263B]' : ''}`} />
                 <span>{refreshing ? 'Updating...' : 'Refresh'}</span>
@@ -548,33 +546,33 @@ const AdminDashboard = () => {
             </div>
           </div>
 
-          {/* Hero Row */}
-          <div className="mt-4 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          {/* Editorial Studio Hero Card */}
+          <div className="mt-4 rounded-3xl bg-gradient-to-br from-[#FFFDF9] via-[#FAF3E8] to-[#F3E6D8] border border-[#DFCBB5] p-6 sm:p-7 shadow-[0_12px_36px_rgba(48,35,31,0.06)] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-xl bg-[#8D263B] text-[#FFFDFA] flex items-center justify-center flex-shrink-0 shadow-subtle">
-                <PiCrownBold className="text-2xl text-[#C6A16B]" />
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#8D263B] to-[#671626] text-[#FFFDFA] flex items-center justify-center flex-shrink-0 shadow-md border border-[#C6A16B]/40">
+                <PiCrownBold className="text-2xl text-[#F5DEC0]" />
               </div>
 
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="font-serif text-3xl sm:text-4xl font-medium text-[#302A27] tracking-tight">
-                    Curator Studio &amp; Archive
-                  </h1>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#8D263B]/10 text-[#8D263B] border border-[#8D263B]/20 text-[10px] font-mono font-medium">
-                    ADMIN DESK
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-[#8D263B]">
+                    Admin Desk
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm text-[#81766D] font-serif italic mt-1 max-w-2xl leading-relaxed">
-                  Pin stories to the front window, oversee the reader community, moderate literary reviews, and manage library archives.
+                <h1 className="font-serif text-2xl sm:text-3xl lg:text-[34px] font-bold text-[#2A1E17] tracking-tight leading-tight mt-0.5">
+                  Curator Studio &amp; Archive
+                </h1>
+                <p className="text-xs sm:text-sm text-[#6E5F53] font-serif italic mt-1 max-w-2xl leading-relaxed">
+                  Curate featured volumes, oversee member passports, moderate reflections, and manage live sanctuary archives.
                 </p>
               </div>
             </div>
 
             {/* Quick Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
               <Link
                 to="/books/create"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#8D263B] hover:bg-[#67202F] text-[#FFFDFA] text-xs font-medium shadow-subtle hover:shadow-card active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 h-9 px-4.5 rounded-full bg-gradient-to-r from-[#8D263B] to-[#6B1829] hover:from-[#9E2B42] hover:to-[#7B1D30] text-[#FFFDFA] text-xs font-semibold shadow-[0_6px_16px_rgba(141,38,59,0.25)] active:scale-95 transition-all cursor-pointer px-4"
               >
                 <PiPlusBold className="text-xs" />
                 <span>Add New Story</span>
@@ -583,23 +581,23 @@ const AdminDashboard = () => {
               <a
                 href={adminService.getExportCsvUrl()}
                 download
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FFFDFA] hover:bg-[#F7F3EC] text-[#302A27] border border-[#E8DED1] text-xs font-medium shadow-subtle hover:border-[#8D263B]/40 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#FFFDF9] hover:bg-[#F3EBDD] text-[#2A1E17] border border-[#DFCBB5] text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
               >
-                <PiFileArrowDownBold className="text-xs text-[#81766D]" />
+                <PiFileArrowDownBold className="text-xs text-[#8D263B]" />
                 <span>Export CSV</span>
               </a>
 
               <Link
                 to="/"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-transparent hover:bg-black/5 text-[#81766D] hover:text-[#302A27] text-xs font-medium transition-colors"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-transparent hover:bg-[#2A1E17]/5 text-[#6E5F53] hover:text-[#2A1E17] text-xs font-semibold transition-colors"
               >
                 <span>Public Shelves &rarr;</span>
               </Link>
             </div>
           </div>
 
-          {/* EDITORIAL REFINED TABS */}
-          <div className="mt-6 flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-none border-t border-[#E8DED1] pt-3">
+          {/* Sleek Segmented Tab Bar */}
+          <div className="mt-5 p-1.5 rounded-2xl bg-[#F3EBDD]/85 border border-[#E2D4C0] flex items-center gap-1.5 overflow-x-auto scrollbar-none">
             {[
               { id: 'overview', icon: PiSquaresFourBold, label: 'Overview', badge: null },
               { id: 'books', icon: PiBooksBold, label: 'Book Archive', badge: booksList.length },
@@ -616,22 +614,22 @@ const AdminDashboard = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer flex-shrink-0 ${
+                  className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer flex-shrink-0 whitespace-nowrap ${
                     isActive
-                      ? 'bg-[#302A27] text-[#FFFDFA] shadow-subtle'
-                      : 'bg-[#FFFDFA] hover:bg-[#F7F3EC] text-[#81766D] hover:text-[#302A27] border border-[#E8DED1]'
+                      ? 'bg-[#2A1E17] text-[#FFFDF9] shadow-sm'
+                      : 'text-[#6E5F53] hover:text-[#2A1E17] hover:bg-[#FFFDF9]/70'
                   }`}
                 >
                   <Icon className="text-sm" />
                   <span>{tab.label}</span>
                   {tab.badge !== null && (
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-medium leading-tight ${
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold leading-none ${
                         isActive
                           ? 'bg-white/20 text-white'
                           : tab.badge === 'Active'
                           ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-[#F0E9DE] text-[#81766D]'
+                          : 'bg-[#E8DEC8] text-[#5C4A42]'
                       }`}
                     >
                       {tab.badge}
@@ -651,35 +649,35 @@ const AdminDashboard = () => {
         {/* TAB 1: THE PINBOARD (COLLAGE METRICS & COZY MOOD)         */}
         {/* ========================================================= */}
         {activeTab === 'overview' && (
-          <div className="space-y-8 animate-fade-in">
-            
-            {/* 4 Editorial Metric Cards */}
+          <div className="space-y-7 animate-fade-in">
+            {/* 4 Bento KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-              
               {/* Metric 1: Total Cataloged Works */}
-              <div className="bg-[#FFFDFA] rounded-xl p-5 border border-[#E8DED1] shadow-subtle hover:shadow-card transition-all">
+              <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E5D7C2] shadow-[0_4px_18px_rgba(48,35,31,0.04)] hover:border-[#C6A16B] transition-all flex flex-col justify-between">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono uppercase font-medium tracking-wider text-[#81766D]">
+                  <span className="text-[10.5px] font-mono uppercase font-bold tracking-wider text-[#7A6C60]">
                     Cataloged Works
                   </span>
-                  <PiBooksBold className="text-base text-[#8D263B]" />
+                  <span className="w-8 h-8 rounded-xl bg-[#F8E2DF] text-[#8D263B] flex items-center justify-center">
+                    <PiBooksBold className="text-base" />
+                  </span>
                 </div>
                 <div className="mt-3">
-                  <span className="font-serif text-3xl sm:text-4xl font-medium text-[#302A27]">
+                  <span className="font-serif text-3xl sm:text-4xl font-bold text-[#2A1E17] tabular-nums">
                     {stats?.totalBooks || booksList.length || 0}
                   </span>
-                  <p className="text-xs text-[#81766D] font-serif italic mt-0.5">
-                    bound volumes in active circulation
+                  <p className="text-xs text-[#6E5F53] font-serif italic mt-0.5">
+                    bound volumes in circulation
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-[#E8DED1] flex items-center justify-between text-xs">
-                  <span className="text-[11px] font-mono text-[#81766D]">
+                <div className="mt-4 pt-3 border-t border-[#EFE5D6] flex items-center justify-between text-xs">
+                  <span className="text-[11px] font-mono text-[#7A6C60]">
                     {stats?.featuredBooksCount || 0} Staff Picks
                   </span>
                   <button
                     type="button"
                     onClick={() => setActiveTab('books')}
-                    className="font-medium text-[#8D263B] hover:text-[#67202F] cursor-pointer"
+                    className="font-semibold text-[#8D263B] hover:text-[#67202F] cursor-pointer"
                   >
                     View Archive &rarr;
                   </button>
@@ -687,27 +685,29 @@ const AdminDashboard = () => {
               </div>
 
               {/* Metric 2: Registered Readers */}
-              <div className="bg-[#FFFDFA] rounded-xl p-5 border border-[#E8DED1] shadow-subtle hover:shadow-card transition-all">
+              <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E5D7C2] shadow-[0_4px_18px_rgba(48,35,31,0.04)] hover:border-[#C6A16B] transition-all flex flex-col justify-between">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono uppercase font-medium tracking-wider text-[#81766D]">
+                  <span className="text-[10.5px] font-mono uppercase font-bold tracking-wider text-[#7A6C60]">
                     Reader Passports
                   </span>
-                  <PiUsersThreeBold className="text-base text-[#C6A16B]" />
+                  <span className="w-8 h-8 rounded-xl bg-[#F3EBDD] text-[#9E6B2B] flex items-center justify-center">
+                    <PiUsersThreeBold className="text-base" />
+                  </span>
                 </div>
                 <div className="mt-3">
-                  <span className="font-serif text-3xl sm:text-4xl font-medium text-[#302A27]">
+                  <span className="font-serif text-3xl sm:text-4xl font-bold text-[#2A1E17] tabular-nums">
                     {stats?.totalUsers || usersList.length || 0}
                   </span>
-                  <p className="text-xs text-[#81766D] font-serif italic mt-0.5">
+                  <p className="text-xs text-[#6E5F53] font-serif italic mt-0.5">
                     registered member readers
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-[#E8DED1] flex items-center justify-between text-xs">
-                  <span className="text-[11px] font-mono text-[#81766D]">Active Directory</span>
+                <div className="mt-4 pt-3 border-t border-[#EFE5D6] flex items-center justify-between text-xs">
+                  <span className="text-[11px] font-mono text-[#7A6C60]">Active Directory</span>
                   <button
                     type="button"
                     onClick={() => setActiveTab('readers')}
-                    className="font-medium text-[#8D263B] hover:text-[#67202F] cursor-pointer"
+                    className="font-semibold text-[#8D263B] hover:text-[#67202F] cursor-pointer"
                   >
                     Directory &rarr;
                   </button>
@@ -715,27 +715,29 @@ const AdminDashboard = () => {
               </div>
 
               {/* Metric 3: Reader Critiques */}
-              <div className="bg-[#FFFDFA] rounded-xl p-5 border border-[#E8DED1] shadow-subtle hover:shadow-card transition-all">
+              <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E5D7C2] shadow-[0_4px_18px_rgba(48,35,31,0.04)] hover:border-[#C6A16B] transition-all flex flex-col justify-between">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono uppercase font-medium tracking-wider text-[#81766D]">
+                  <span className="text-[10.5px] font-mono uppercase font-bold tracking-wider text-[#7A6C60]">
                     Reflections &amp; Reviews
                   </span>
-                  <PiChatCircleDotsBold className="text-base text-[#879783]" />
+                  <span className="w-8 h-8 rounded-xl bg-[#E8EFE6] text-[#3E5C39] flex items-center justify-center">
+                    <PiChatCircleDotsBold className="text-base" />
+                  </span>
                 </div>
                 <div className="mt-3">
-                  <span className="font-serif text-3xl sm:text-4xl font-medium text-[#302A27]">
+                  <span className="font-serif text-3xl sm:text-4xl font-bold text-[#2A1E17] tabular-nums">
                     {stats?.totalReviews || reviewsList.length || 0}
                   </span>
-                  <p className="text-xs text-[#81766D] font-serif italic mt-0.5">
+                  <p className="text-xs text-[#6E5F53] font-serif italic mt-0.5">
                     published literary reflections
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-[#E8DED1] flex items-center justify-between text-xs">
-                  <span className="text-[11px] font-mono text-[#81766D]">Moderated Feed</span>
+                <div className="mt-4 pt-3 border-t border-[#EFE5D6] flex items-center justify-between text-xs">
+                  <span className="text-[11px] font-mono text-[#7A6C60]">Moderated Feed</span>
                   <button
                     type="button"
                     onClick={() => setActiveTab('reviews')}
-                    className="font-medium text-[#8D263B] hover:text-[#67202F] cursor-pointer"
+                    className="font-semibold text-[#8D263B] hover:text-[#67202F] cursor-pointer"
                   >
                     Moderate &rarr;
                   </button>
@@ -743,80 +745,79 @@ const AdminDashboard = () => {
               </div>
 
               {/* Metric 4: Library Community Rating */}
-              <div className="bg-[#FFFDFA] rounded-xl p-5 border border-[#E8DED1] shadow-subtle hover:shadow-card transition-all">
+              <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E5D7C2] shadow-[0_4px_18px_rgba(48,35,31,0.04)] hover:border-[#C6A16B] transition-all flex flex-col justify-between">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono uppercase font-medium tracking-wider text-[#81766D]">
+                  <span className="text-[10.5px] font-mono uppercase font-bold tracking-wider text-[#7A6C60]">
                     Average Rating
                   </span>
-                  <PiStarFill className="text-base text-[#C6A16B]" />
+                  <span className="w-8 h-8 rounded-xl bg-[#FEF6E0] text-[#B8860B] flex items-center justify-center">
+                    <PiStarFill className="text-base" />
+                  </span>
                 </div>
                 <div className="mt-3">
-                  <span className="font-serif text-3xl sm:text-4xl font-medium text-[#302A27]">
+                  <span className="font-serif text-3xl sm:text-4xl font-bold text-[#2A1E17] tabular-nums">
                     {stats?.averageRating ? stats.averageRating.toFixed(1) : '4.8'}
                   </span>
-                  <p className="text-xs text-[#81766D] font-serif italic mt-0.5">
+                  <p className="text-xs text-[#6E5F53] font-serif italic mt-0.5">
                     out of 5.0 community acclaim
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-[#E8DED1] flex items-center justify-between text-xs">
+                <div className="mt-4 pt-3 border-t border-[#EFE5D6] flex items-center justify-between text-xs">
                   <div className="flex items-center gap-0.5 text-[#C6A16B]">
                     {[1, 2, 3, 4, 5].map((i) => (
                       <PiStarFill key={i} className="text-xs" />
                     ))}
                   </div>
-                  <span className="text-[11px] font-mono text-[#81766D]">5-Star Scale</span>
+                  <span className="text-[11px] font-mono text-[#7A6C60]">5-Star Scale</span>
                 </div>
               </div>
             </div>
 
-            {/* Split Section: Aesthetic Genre Swatches & Star Sentiment */}
+            {/* Split Section: Genre Distribution & Rating Breakdown */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              
-              {/* Genre Atmosphere Swatches */}
-              <div className="bg-white rounded-xl p-6 border border-[#E8DED1] shadow-xs relative">
-                <div className="flex items-center justify-between pb-3.5 border-b border-[#FAF3E8]">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg">🎨</span>
-                    <div>
-                      <h3 className="font-serif text-base sm:text-lg font-bold text-[#302A27]">
-                        Genre Atmosphere &amp; Colorways
-                      </h3>
-                      <p className="text-xs text-[#81766D] font-serif italic">
-                        The palette of stories filling our quiet room
-                      </p>
-                    </div>
+              {/* Genre Distribution */}
+              <div className="bg-[#FFFDF9] rounded-2xl p-6 border border-[#E5D7C2] shadow-[0_4px_18px_rgba(48,35,31,0.04)]">
+                <div className="flex items-center justify-between pb-3.5 border-b border-[#EFE5D6]">
+                  <div>
+                    <h3 className="font-serif text-lg font-bold text-[#2A1E17]">
+                      Genre Distribution
+                    </h3>
+                    <p className="text-xs text-[#6E5F53] font-serif italic">
+                      Catalog balance across literary categories
+                    </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-[#F7F3EC] border border-[#E8DED1] text-[10px] font-mono font-bold text-[#8D263B]">
+                  <span className="px-2.5 py-1 rounded-full bg-[#F3EBDD] border border-[#E2D4C0] text-[10px] font-mono font-bold text-[#8D263B]">
                     {stats?.categoryDistribution?.length || 0} GENRES
                   </span>
                 </div>
 
-                <div className="mt-4 space-y-3">
+                <div className="mt-4 space-y-3.5">
                   {(stats?.categoryDistribution || []).slice(0, 6).map((item, idx) => {
                     const total = stats?.totalBooks || booksList.length || 1;
                     const pct = Math.round((item.count / total) * 100);
+                    const barColor =
+                      idx % 4 === 0
+                        ? 'bg-[#8D263B]'
+                        : idx % 4 === 1
+                        ? 'bg-[#C99A48]'
+                        : idx % 4 === 2
+                        ? 'bg-[#4D754B]'
+                        : 'bg-[#7A5B94]';
+
                     return (
-                      <div key={item.category} className="space-y-1">
+                      <div key={item.category} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-serif font-bold text-[#302A27] flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#8D263B]" />
+                          <span className="font-serif font-bold text-[#2A1E17] flex items-center gap-2">
+                            <span className={`w-2.5 h-2.5 rounded-full ${barColor}`} />
                             <span>{item.category}</span>
                           </span>
-                          <span className="font-mono text-[#81766D] text-[11px]">
-                            {item.count} stories ({pct}%)
+                          <span className="font-mono text-[#6E5F53] text-[11px] tabular-nums">
+                            {item.count} works ({pct}%)
                           </span>
                         </div>
-                        <div className="w-full h-2 rounded-full bg-[#F7F3EC] overflow-hidden border border-[#E8DED1]/50">
+                        <div className="w-full h-2 rounded-full bg-[#F3EBDD] overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              idx % 4 === 0
-                                ? 'bg-[#8D263B]'
-                                : idx % 4 === 1
-                                ? 'bg-[#C99A48]'
-                                : idx % 4 === 2
-                                ? 'bg-[#4D754B]'
-                                : 'bg-[#7A5B94]'
-                            }`}
+                            className={`h-full rounded-full transition-all duration-500 ${barColor}`}
                             style={{ width: `${Math.max(pct, 5)}%` }}
                           />
                         </div>
@@ -826,63 +827,58 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
-              {/* Reader Sentiment & Star Review Jars */}
-              <div className="bg-white rounded-xl p-6 border border-[#E8DED1] shadow-xs relative">
-                <div className="flex items-center justify-between pb-3.5 border-b border-[#FAF3E8]">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg">⭐</span>
+              {/* Reader Acclaim & Ratings */}
+              <div className="bg-[#FFFDF9] rounded-2xl p-6 border border-[#E5D7C2] shadow-[0_4px_18px_rgba(48,35,31,0.04)] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between pb-3.5 border-b border-[#EFE5D6]">
                     <div>
-                      <h3 className="font-serif text-base sm:text-lg font-bold text-[#302A27]">
-                        Reader Love &amp; Star Jars
+                      <h3 className="font-serif text-lg font-bold text-[#2A1E17]">
+                        Reader Acclaim &amp; Ratings
                       </h3>
-                      <p className="text-xs text-[#81766D] font-serif italic">
-                        Heartfelt ratings penned across our volumes
+                      <p className="text-xs text-[#6E5F53] font-serif italic">
+                        Score distribution across submitted reviews
                       </p>
                     </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-[#FEF8E3] border border-[#EFE3B8] text-[10px] font-mono font-bold text-[#8A793A]">
-                    {reviewsList.length} NOTES
-                  </span>
-                </div>
-
-                <div className="mt-4 space-y-2.5">
-                  {[5, 4, 3, 2, 1].map((star) => {
-                    const count = histogram[star] || 0;
-                    const pct = Math.round((count / totalHistogramReviews) * 100);
-                    return (
-                      <div key={star} className="flex items-center gap-3 text-xs">
-                        <span className="w-12 font-mono font-bold text-[#302A27] flex items-center gap-1 flex-shrink-0">
-                          <span>{star}</span>
-                          <PiStarFill className="text-amber-400 text-xs" />
-                        </span>
-
-                        <div className="flex-1 h-3 rounded-full bg-[#F7F3EC] overflow-hidden border border-[#E8DED1]/60">
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              star >= 4 ? 'bg-amber-400' : star === 3 ? 'bg-amber-300' : 'bg-stone-300'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-
-                        <span className="w-16 text-right font-mono text-[11px] text-[#81766D] font-semibold flex-shrink-0">
-                          {count} ({pct}%)
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Cozy Sentiment Pill */}
-                <div className="mt-5 p-3 rounded-xl bg-[#FBF6EE] border border-[#E8DED1] flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-base">🌸</span>
-                    <span className="font-serif font-bold text-[#302A27]">
-                      Community Glow Index:
+                    <span className="px-2.5 py-1 rounded-full bg-[#FEF6E0] border border-[#EFE3B8] text-[10px] font-mono font-bold text-[#8A793A]">
+                      {reviewsList.length} REVIEWS
                     </span>
                   </div>
-                  <span className="text-xs font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                    {Math.round(((histogram[5] + histogram[4]) / totalHistogramReviews) * 100)}% Positive Acclaim
+
+                  <div className="mt-4 space-y-3">
+                    {[5, 4, 3, 2, 1].map((star) => {
+                      const count = histogram[star] || 0;
+                      const pct = Math.round((count / totalHistogramReviews) * 100);
+                      return (
+                        <div key={star} className="flex items-center gap-3 text-xs">
+                          <span className="w-11 font-mono font-bold text-[#2A1E17] flex items-center gap-1 flex-shrink-0">
+                            <span>{star}</span>
+                            <PiStarFill className="text-[#C6A16B] text-xs" />
+                          </span>
+
+                          <div className="flex-1 h-2.5 rounded-full bg-[#F3EBDD] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                star >= 4 ? 'bg-[#C6A16B]' : star === 3 ? 'bg-amber-300' : 'bg-stone-300'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+
+                          <span className="w-16 text-right font-mono text-[11px] text-[#6E5F53] font-semibold flex-shrink-0 tabular-nums">
+                            {count} ({pct}%)
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mt-5 p-3.5 rounded-xl bg-[#FAF6EE] border border-[#E5D7C2] flex items-center justify-between">
+                  <span className="font-serif font-semibold text-xs text-[#2A1E17]">
+                    Positive Sentiment Share
+                  </span>
+                  <span className="text-xs font-mono font-bold text-[#2D5A3C] bg-[#E8EFE6] px-2.5 py-0.5 rounded-full border border-[#2D5A3C]/20">
+                    {Math.round(((histogram[5] + histogram[4]) / totalHistogramReviews) * 100)}% Positive (4–5★)
                   </span>
                 </div>
               </div>
@@ -1867,31 +1863,33 @@ const AdminDashboard = () => {
         {/* TAB 6: CURATOR'S DIARY (SCRAPBOOK AUDIT TRAIL)            */}
         {/* ========================================================= */}
         {activeTab === 'audit' && (
-          <div className="space-y-6 animate-fade-in">
-            <div className="bg-white rounded-xl border border-[#E8DED1] p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">📓</span>
+          <div className="space-y-5 animate-fade-in">
+            <div className="bg-[#FFFDF9] rounded-2xl border border-[#E5D7C2] p-5 shadow-[0_4px_18px_rgba(48,35,31,0.04)] flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F8E2DF] text-[#8D263B] flex items-center justify-center flex-shrink-0">
+                  <PiClockCounterClockwiseBold className="text-lg" />
+                </div>
                 <div>
-                  <h3 className="font-serif text-base font-bold text-[#302A27]">
-                    The Curator&apos;s Reading Desk Diary
+                  <h3 className="font-serif text-xl font-bold text-[#2A1E17] tracking-tight">
+                    Activity Ledger &amp; Desk Diary
                   </h3>
-                  <p className="text-xs text-[#81766D] font-serif italic">
-                    Chronological ledger of stack updates, promotions, and notes
+                  <p className="text-xs text-[#6E5F53] font-sans mt-0.5">
+                    Chronological record of catalog updates, member actions, and system events
                   </p>
                 </div>
               </div>
 
-              {/* Category Pills */}
-              <div className="flex items-center gap-1.5 flex-wrap">
+              {/* Category Filter Strip */}
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F3EBDD] border border-[#E2D4C0] flex-wrap">
                 {['all', 'books', 'users', 'reviews', 'announcement', 'system'].map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setAuditCategoryFilter(cat)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-mono uppercase font-bold transition-all cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-sans font-semibold capitalize transition-all cursor-pointer ${
                       auditCategoryFilter === cat
-                        ? 'bg-[#8D263B] text-white'
-                        : 'bg-[#F7F3EC] text-[#81766D] hover:bg-[#FAF0F2]'
+                        ? 'bg-[#8D263B] text-white shadow-2xs'
+                        : 'text-[#5C4A42] hover:text-[#2A1E17]'
                     }`}
                   >
                     {cat}
@@ -1901,40 +1899,76 @@ const AdminDashboard = () => {
             </div>
 
             {/* Diary Timeline Feed */}
-            <div className="bg-white rounded-xl border border-[#E8DED1] p-6 shadow-xs divide-y divide-[#FAF3E8]">
-              {filteredAuditLogs.map((log) => (
-                <div key={log._id} className="py-3.5 flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-full bg-[#F7F3EC] border border-[#E8DED1] text-[#8D263B] flex items-center justify-center flex-shrink-0 mt-0.5 text-xs">
-                      ✍️
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-bold text-[#8D263B]">
-                          {log.action}
-                        </span>
-                        <span className="px-2 py-0.2 rounded-full text-[9px] font-mono uppercase tracking-wider bg-[#F7F3EC] text-[#81766D] font-bold">
-                          {log.category}
+            <div className="bg-[#FFFDF9] rounded-2xl border border-[#E5D7C2] p-5 sm:p-6 shadow-[0_4px_18px_rgba(48,35,31,0.04)] divide-y divide-[#EFE5D6]">
+              {filteredAuditLogs.map((log) => {
+                const cat = (log.category || 'system').toLowerCase();
+                const catStyle =
+                  cat === 'books'
+                    ? { icon: PiBooksBold, iconBg: 'bg-[#F8E2DF] text-[#8D263B]', badge: 'bg-[#F8E2DF] text-[#8D263B] border-[#8D263B]/15' }
+                    : cat === 'users'
+                    ? { icon: PiUsersThreeBold, iconBg: 'bg-[#FEF6E0] text-[#9E6B2B]', badge: 'bg-[#FEF6E0] text-[#8A5A1E] border-[#C6A16B]/30' }
+                    : cat === 'reviews'
+                    ? { icon: PiChatCircleDotsBold, iconBg: 'bg-[#E8EFE6] text-[#2D5A3C]', badge: 'bg-[#E8EFE6] text-[#2D5A3C] border-[#2D5A3C]/20' }
+                    : cat === 'announcement'
+                    ? { icon: PiMegaphoneBold, iconBg: 'bg-[#F3EBDD] text-[#6E1929]', badge: 'bg-[#F3EBDD] text-[#6E1929] border-[#DFCBB5]' }
+                    : { icon: PiCpuBold, iconBg: 'bg-[#EFE8DC] text-[#4A3D34]', badge: 'bg-[#EFE8DC] text-[#4A3D34] border-[#D5C6B3]' };
+
+                const CatIcon = catStyle.icon;
+                const formattedAction = String(log.action || 'Activity')
+                  .toLowerCase()
+                  .replace(/_/g, ' ')
+                  .replace(/\b\w/g, (c) => c.toUpperCase());
+
+                return (
+                  <div
+                    key={log._id}
+                    className="py-4 first:pt-1 last:pb-1 flex items-start justify-between gap-4 hover:bg-[#FAF6EE]/60 -mx-2 px-2 rounded-xl transition-colors"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${catStyle.iconBg}`}
+                      >
+                        <CatIcon className="text-base" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-sans text-sm font-semibold text-[#2A1E17]">
+                            {formattedAction}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider font-semibold border ${catStyle.badge}`}
+                          >
+                            {log.category}
+                          </span>
+                        </div>
+                        <p className="text-[13px] text-[#4A3D34] font-sans mt-1 leading-relaxed">
+                          {log.details}
+                        </p>
+                        <span className="text-[11px] font-sans text-[#7A6C60] block mt-1.5">
+                          Curated by <strong className="font-semibold text-[#2A1E17]">{log.adminUsername}</strong>
                         </span>
                       </div>
-                      <p className="text-xs text-[#302A27] font-serif mt-1">
-                        {log.details}
-                      </p>
-                      <span className="text-[10px] font-mono text-[#A89F95] block mt-1">
-                        By: <strong>{log.adminUsername}</strong>
+                    </div>
+
+                    <div className="text-right flex-shrink-0">
+                      <span className="text-xs font-mono font-medium text-[#6E5F53] tabular-nums block">
+                        {log.createdAt
+                          ? new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                          : 'Recent'}
                       </span>
+                      {log.createdAt && (
+                        <span className="text-[10px] font-mono text-[#9B8C7E] tabular-nums block mt-0.5">
+                          {new Date(log.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                        </span>
+                      )}
                     </div>
                   </div>
-
-                  <span className="text-[11px] font-mono text-[#A89F95] flex-shrink-0">
-                    {log.createdAt ? new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
 
               {filteredAuditLogs.length === 0 && (
-                <div className="text-center py-12 text-[#A89F95] font-serif italic text-xs">
-                  No diary entries recorded for this tag yet 🌸
+                <div className="text-center py-12 text-[#7A6C60] font-sans text-xs">
+                  No ledger entries recorded for this category yet.
                 </div>
               )}
             </div>

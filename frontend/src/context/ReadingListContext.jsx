@@ -1,9 +1,15 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useContext, useRef } from 'react';
+import { AuthContext } from './AuthContext';
+import { readerService } from '../services/api';
 
-// Global Context for Bookmarks & Reading List
+// Global Context for Bookmarks & Reading List with live MongoDB sync
 export const ReadingListContext = createContext();
 
 export const ReadingListProvider = ({ children }) => {
+  const auth = useContext(AuthContext);
+  const user = auth?.user;
+  const storageKey = user?.email ? `pageTurner_readingList_${user.email}` : 'pageTurner_readingList';
+
   const [readingList, setReadingList] = useState(() => {
     try {
       const stored = localStorage.getItem('pageTurner_readingList');
@@ -14,14 +20,74 @@ export const ReadingListProvider = ({ children }) => {
   });
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const hydratedRef = useRef(false);
 
+  // Hydrate shelf from MongoDB when user logs in
+  useEffect(() => {
+    let active = true;
+    if (!user?.token) {
+      hydratedRef.current = false;
+      try {
+        const guestStored = localStorage.getItem('pageTurner_readingList');
+        setReadingList(guestStored ? JSON.parse(guestStored) : []);
+      } catch {
+        setReadingList([]);
+      }
+      return;
+    }
+
+    readerService
+      .getShelf()
+      .then((res) => {
+        if (!active) return;
+        const serverShelf = Array.isArray(res.data?.shelf) ? res.data.shelf : [];
+        let localFallback = [];
+        try {
+          const cached = localStorage.getItem(storageKey) || localStorage.getItem('pageTurner_readingList');
+          localFallback = cached ? JSON.parse(cached) : [];
+        } catch {
+          localFallback = [];
+        }
+
+        if (serverShelf.length > 0) {
+          setReadingList(serverShelf);
+          localStorage.setItem(storageKey, JSON.stringify(serverShelf));
+        } else if (localFallback.length > 0) {
+          // Seed server shelf once if user saved books locally before logging in
+          setReadingList(localFallback);
+          readerService.saveShelf(localFallback).catch(() => {});
+        } else {
+          setReadingList([]);
+        }
+        hydratedRef.current = true;
+      })
+      .catch(() => {
+        hydratedRef.current = true;
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.token, storageKey]);
+
+  // Persist changes to localStorage + MongoDB
   useEffect(() => {
     try {
-      localStorage.setItem('pageTurner_readingList', JSON.stringify(readingList));
+      localStorage.setItem(storageKey, JSON.stringify(readingList));
+      if (!user?.token) {
+        localStorage.setItem('pageTurner_readingList', JSON.stringify(readingList));
+      }
     } catch (e) {
       console.error('Failed to save reading list to localStorage', e);
     }
-  }, [readingList]);
+
+    if (user?.token && hydratedRef.current) {
+      const timer = setTimeout(() => {
+        readerService.saveShelf(readingList).catch(() => {});
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+  }, [readingList, user?.token, storageKey]);
 
   const toggleBook = (book, initialStatus = 'want-to-read') => {
     setReadingList((prev) => {

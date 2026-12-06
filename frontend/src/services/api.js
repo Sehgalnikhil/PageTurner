@@ -88,6 +88,15 @@ export const bookService = {
   updateReview: (id, reviewId, reviewData) => api.put(`/books/${id}/reviews/${reviewId}`, reviewData),
   deleteReview: (id, reviewId) => api.delete(`/books/${id}/reviews/${reviewId}`),
   getExportCsvUrl: () => `${API_BASE_URL}/books/export/csv`,
+  aiSearch: (query, limit = 8) => api.post('/books/ai-search', { query, limit }),
+  recommendByMood: (mood, favorites = []) =>
+    api.get('/books/recommendations/mood', {
+      params: { mood, favorites: favorites.join(',') },
+    }),
+  getPersonalizedBlindDate: (payload) => api.post('/books/blind-date/personalized', payload),
+  getAiInsights: (id, favorites = []) =>
+    api.get(`/books/${id}/ai-insights`, { params: { favorites: favorites.join(',') } }),
+  autofillMetadata: (payload) => api.post('/books/ai/autofill', payload),
 };
 
 export const authService = {
@@ -148,10 +157,12 @@ export const communityService = {
   toggleJoinParlour: (slug, username) => api.post(`/community/parlours/${slug}/join`, { username }),
   getPosts: (params) => api.get('/community/posts', { params }),
   createPost: (data) => api.post('/community/posts', data),
+  deletePost: (id) => api.delete(`/community/posts/${id}`),
   toggleLikePost: (id, username) => api.post(`/community/posts/${id}/like`, { username }),
   toggleBookmarkPost: (id, username) => api.post(`/community/posts/${id}/bookmark`, { username }),
   addComment: (id, data) => api.post(`/community/posts/${id}/comments`, data),
   getCommunityReaders: () => api.get('/community/readers'),
+  getStats: () => api.get('/community/stats'),
   // 1. Marginalia Exchange
   getMarginalia: (params) => api.get('/community/marginalia', { params }),
   createMarginalia: (data) => api.post('/community/marginalia', data),
@@ -173,4 +184,41 @@ export const communityService = {
   // 5. Sanctuary XP & Progression
   claimDailyXp: (data) => api.post('/community/claim-daily-xp', data),
   getUserProgress: (email) => api.get(`/community/user-progress/${encodeURIComponent(email)}`),
+  // 6. Phase 3: Wrapped
+  getWrapped: (year = 2026) => api.get(`/community/wrapped/${year}`),
+  // 7. Phase 4: Reader Profiles, Social Lists, Activity Feed & Book Club Schedule
+  getReaderProfile: (handle) => api.get(`/community/readers/${encodeURIComponent(handle)}`),
+  toggleFollowReader: (handle) => api.post(`/community/readers/${encodeURIComponent(handle)}/follow`),
+  getSocialLists: (params) => api.get('/community/lists', { params }),
+  getSocialListById: (id) => api.get(`/community/lists/${id}`),
+  createSocialList: (data) => api.post('/community/lists', data),
+  toggleLikeSocialList: (id) => api.post(`/community/lists/${id}/like`),
+  cloneSocialList: (id) => api.post(`/community/lists/${id}/clone`),
+  getActivityFeed: (scope = 'global') => api.get('/community/feed', { params: { scope } }),
+  addParlourMilestone: (slug, data) => api.post(`/community/parlours/${slug}/milestones`, data),
+  getDebateAiSynthesis: () => api.post('/community/debate/ai-synthesis'),
+  aiCurateList: (theme) => api.post('/community/lists/ai-curate', { theme }),
+};
+
+export const readerService = {
+  getBookForReading: (bookId) => api.get(`/reader/books/${bookId}`),
+  getProgress: (bookId) => api.get(`/reader/progress/${bookId}`),
+  saveProgress: (bookId, data) => api.put(`/reader/progress/${bookId}`, data),
+  getAnnotations: (bookId) => api.get(`/reader/annotations/${bookId}`),
+  createAnnotation: (bookId, data) => api.post(`/reader/annotations/${bookId}`, data),
+  deleteAnnotation: (annotationId) => api.delete(`/reader/annotations/${annotationId}`),
+  askCurator: (payload) => api.post('/reader/ai/curator', payload),
+  getShelf: () => api.get('/reader/shelf'),
+  saveShelf: (shelf) => api.put('/reader/shelf', { shelf }),
+};
+
+export const billingService = {
+  getPlans: () => api.get('/billing/plans'),
+  getStatus: () => api.get('/billing/status'),
+  createCheckoutSession: (data) => api.post('/billing/create-checkout-session', data),
+  completeSandboxSession: (data) => api.post('/billing/sandbox-complete', data),
+  createPortalSession: (returnUrl) => api.post('/billing/create-portal-session', { returnUrl }),
+  cancelSubscription: () => api.post('/billing/cancel'),
+  createRazorpayOrder: (data) => api.post('/api/create-order', data),
+  verifyRazorpayPayment: (data) => api.post('/api/verify-payment', data),
 };

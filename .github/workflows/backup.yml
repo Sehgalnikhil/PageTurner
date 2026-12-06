@@ -1,0 +1,32 @@
+name: Automated MongoDB Backup
+
+on:
+  schedule:
+    # Daily at 02:30 UTC
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  mongodb-backup:
+    name: Dump & Archive MongoDB Snapshot
+    runs-on: ubuntu-latest
+    if: ${{ secrets.MONGODB_URI != '' }}
+    steps:
+      - name: Install MongoDB Database Tools
+        run: |
+          wget -q https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2204-x86_64-100.9.5.tgz
+          tar -zxvf mongodb-database-tools-ubuntu2204-x86_64-100.9.5.tgz
+          sudo cp mongodb-database-tools-*/bin/mongodump /usr/local/bin/
+
+      - name: Create Compressed Archive
+        run: |
+          TIMESTAMP=$(date +"%Y-%m-%d_%H-%M")
+          mkdir -p backups
+          mongodump --uri="${{ secrets.MONGODB_URI }}" --archive="backups/pageturner_${TIMESTAMP}.gz" --gzip
+
+      - name: Upload Backup Artifact (14-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pageturner-mongo-backup-${{ github.run_number }}
+          path: backups/*.gz
+          retention-days: 14

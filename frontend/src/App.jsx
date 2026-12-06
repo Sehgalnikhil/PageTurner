@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import ReadingListModal from './components/ReadingListModal';
 import PageLoader from './components/common/PageLoader';
@@ -19,15 +19,29 @@ const DeleteBook = lazy(() => import('./pages/DeleteBook'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const Community = lazy(() => import('./pages/Community'));
 const ParlourDetail = lazy(() => import('./pages/ParlourDetail'));
+const Reader = lazy(() => import('./pages/Reader'));
+const Wrapped = lazy(() => import('./pages/Wrapped'));
+const ReaderProfile = lazy(() => import('./pages/ReaderProfile'));
+const ReadingLists = lazy(() => import('./pages/ReadingLists'));
+const Pricing = lazy(() => import('./pages/Pricing'));
+const BillingSuccess = lazy(() => import('./pages/BillingSuccess'));
 
 const App = () => {
+  const location = useLocation();
+
   return (
     <div className="relative min-h-screen paper-canvas selection:bg-[#7B1826] selection:text-[#FAF7F2] transition-colors duration-300">
+      {/* Global Scroll-Driven Reading Progress Hairline */}
+      <div
+        aria-hidden="true"
+        className="scroll-progress-bar fixed top-0 left-0 right-0 h-[2.5px] z-[60] bg-gradient-to-r from-[#812638] via-[#B18A51] to-[#812638] pointer-events-none"
+      />
       <div className="relative z-10 flex flex-col min-h-screen">
         <ReadingListModal />
         
         <Suspense fallback={<PageLoader />}>
-          <Routes>
+          <div key={location.pathname} className="animate-page-enter flex-1 flex flex-col">
+            <Routes location={location}>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
@@ -37,6 +51,28 @@ const App = () => {
             <Route path="/community" element={<Community />} />
             <Route path="/community/parlour/:id" element={<ParlourDetail />} />
             <Route path="/parlour/:id" element={<ParlourDetail />} />
+            <Route
+              path="/read/:bookId"
+              element={
+                <ProtectedRoute>
+                  <Reader />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/wrapped"
+              element={
+                <ProtectedRoute>
+                  <Wrapped />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/reader/:handle" element={<ReaderProfile />} />
+            <Route path="/lists" element={<ReadingLists />} />
+            <Route path="/lists/:id" element={<ReadingLists />} />
+            <Route path="/pricing" element={<Pricing />} />
+            <Route path="/billing/success" element={<BillingSuccess />} />
+            <Route path="/billing/cancel" element={<BillingSuccess canceled={true} />} />
 
             {/* Create Book Route */}
             <Route
@@ -77,6 +113,7 @@ const App = () => {
             {/* 404 Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </div>
         </Suspense>
       </div>
     </div>

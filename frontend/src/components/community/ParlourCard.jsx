@@ -19,7 +19,7 @@ const ParlourCard = ({
   return (
     <article
       onClick={() => onEnter(parlour.id || parlour.slug)}
-      className="group relative rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] hover:border-[#B18A51]/60 shadow-[0_2px_12px_rgba(50,34,29,0.04)] hover:shadow-[0_12px_32px_rgba(50,34,29,0.08)] transition-all duration-300 flex flex-col justify-between overflow-hidden text-left cursor-pointer"
+      className="editorial-card-hover anim-3d-tilt group relative rounded-3xl bg-[#FFFDF9] border border-[#E5D7C2] hover:border-[#C6A36A] shadow-[0_4px_18px_rgba(48,35,31,0.04)] flex flex-col justify-between overflow-hidden text-left cursor-pointer"
     >
       <div>
         {/* Artwork Header with 16:9 Aspect Ratio */}
@@ -31,7 +31,7 @@ const ParlourCard = ({
               e.currentTarget.onerror = null;
               e.currentTarget.src = '/images/parlour-gothic.jpg';
             }}
-            className="w-full h-full object-cover object-center group-hover:scale-104 transition-transform duration-500 ease-out"
+            className="anim-cover-zoom w-full h-full object-cover object-center"
           />
 
           {/* Vignette Gradients */}
@@ -81,7 +81,7 @@ const ParlourCard = ({
                     e.currentTarget.onerror = null;
                     e.currentTarget.src = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=100&auto=format&fit=crop&q=80';
                   }}
-                  className="w-7 h-10 object-cover rounded shadow-2xs border border-[#E9DDCC] flex-shrink-0"
+                  className="anim-page-leaf w-7 h-10 object-cover rounded shadow-2xs border border-[#E5D7C2] flex-shrink-0"
                 />
               ) : (
                 <div className="w-7 h-10 rounded bg-[#812638]/10 text-[#812638] flex items-center justify-center flex-shrink-0">

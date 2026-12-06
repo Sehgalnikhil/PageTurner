@@ -62,6 +62,45 @@ router.get('/events', (req, res) => {
   });
 });
 
+// @route   GET /system/stream
+// @desc    Live Server-Sent Events (SSE) real-time stream for books, salon, debates, presence & activity
+// @access  Public
+router.get('/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  auditEmitter.addClient(res);
+
+  // Initial handshake payload with real live client count
+  const handshake = JSON.stringify({
+    type: 'connected',
+    payload: {
+      activeReaders: auditEmitter.getActiveClientsCount(),
+    },
+    timestamp: new Date().toISOString(),
+  });
+  res.write(`event: connected\n`);
+  res.write(`data: ${handshake}\n\n`);
+
+  // Heartbeat keep-alive every 20 seconds
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(`: heartbeat ${Date.now()}\n\n`);
+    } catch {
+      clearInterval(heartbeat);
+      auditEmitter.removeClient(res);
+    }
+  }, 20000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    auditEmitter.removeClient(res);
+  });
+});
+
 // @route   GET /system/fs-demo
 // @desc    File System Module (fs/promises) & Path Module demonstration
 // @access  Public
@@ -114,6 +153,40 @@ router.get('/stream-demo', (req, res) => {
   });
 
   stream.pipe(res);
+});
+
+// @route   GET /system/metrics
+// @desc    Production monitoring metrics (DB state, memory, uptime, storage & AI readiness)
+// @access  Public
+router.get('/metrics', (req, res) => {
+  const mem = process.memoryUsage();
+  const recentEvents = auditEmitter.getRecentEvents();
+
+  res.status(200).json({
+    service: 'pageturner-backend',
+    status: 'ok',
+    uptimeSeconds: Math.floor(process.uptime()),
+    memoryMB: {
+      rss: Number((mem.rss / 1024 / 1024).toFixed(2)),
+      heapUsed: Number((mem.heapUsed / 1024 / 1024).toFixed(2)),
+      heapTotal: Number((mem.heapTotal / 1024 / 1024).toFixed(2)),
+    },
+    capabilities: {
+      cloudStorage: Boolean(
+        process.env.CLOUDINARY_CLOUD_NAME &&
+          process.env.CLOUDINARY_API_KEY &&
+          process.env.CLOUDINARY_API_SECRET
+      ),
+      aiProvider: process.env.GEMINI_API_KEY
+        ? 'gemini'
+        : process.env.OPENAI_API_KEY
+        ? 'openai'
+        : 'local-semantic-fallback',
+      sentryConfigured: Boolean(process.env.SENTRY_DSN),
+    },
+    recentAuditEventsCount: recentEvents.length,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 export default router;

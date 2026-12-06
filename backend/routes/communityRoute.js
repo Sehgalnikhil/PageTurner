@@ -6,7 +6,15 @@ import { Marginalia } from '../models/marginaliaModel.js';
 import { SocraticDebate } from '../models/socraticDebateModel.js';
 import { LiteraryLetter } from '../models/literaryLetterModel.js';
 import { ReadingSprint } from '../models/readingSprintModel.js';
+import { ReadingProgress } from '../models/readingProgressModel.js';
+import { Annotation } from '../models/annotationModel.js';
+import { ReadingList } from '../models/readingListModel.js';
+import { Activity } from '../models/activityModel.js';
+import { Book } from '../models/bookModel.js';
+import { protect } from '../middleware/authMiddleware.js';
+import { aiService } from '../services/aiService.js';
 import { seedCommunityData, initialParlours, initialPosts } from '../utils/seedCommunityData.js';
+import { auditEmitter } from '../utils/eventBus.js';
 
 const router = express.Router();
 
@@ -21,6 +29,50 @@ router.use(async (req, res, next) => {
     console.error('Seed check error:', err);
   }
   next();
+});
+
+// @route   GET /community/stats
+// @desc    Live real-time community & library statistics from MongoDB + SSE presence
+// @access  Public
+router.get('/stats', async (req, res, next) => {
+  try {
+    const [
+      totalReaders,
+      totalBooks,
+      totalParlours,
+      totalPosts,
+      totalMarginalia,
+      recentUsers,
+    ] = await Promise.all([
+      User.countDocuments(),
+      Book.countDocuments(),
+      Parlour.countDocuments(),
+      CommunityPost.countDocuments(),
+      Marginalia.countDocuments(),
+      User.find({})
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .select('username avatar')
+        .lean(),
+    ]);
+
+    const activeReaders = Math.max(1, auditEmitter.getActiveClientsCount());
+
+    res.status(200).json({
+      totalReaders,
+      activeReaders,
+      totalBooks,
+      totalParlours,
+      totalPosts,
+      totalMarginalia,
+      recentReaders: recentUsers.map((u) => ({
+        username: u.username,
+        avatar: u.avatar,
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // @route   GET /community/parlours
@@ -51,54 +103,42 @@ router.get('/parlours', async (req, res, next) => {
 });
 
 // @route   GET /community/readers
-// @desc    Get real registered community readers from the PageTurner database with affinity scores
+// @desc    Get real registered community readers from the PageTurner database with live reading progress
 // @access  Public
 router.get('/readers', async (req, res, next) => {
   try {
-    const users = await User.find({})
-      .select('username email role avatar createdAt')
-      .lean();
+    const [users, progressDocs] = await Promise.all([
+      User.find({})
+        .select('username email role avatar sanctuaryLevel sanctuaryXp favoriteGenres bio createdAt')
+        .lean(),
+      ReadingProgress.find({})
+        .sort({ lastReadAt: -1 })
+        .populate('bookId', 'title')
+        .lean(),
+    ]);
 
-    const CURATED_PORTRAITS = [
-      'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
-      '/images/eleanor-avatar.jpg',
-      '/images/arthur-avatar.jpg',
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80',
-    ];
-
-    const LITERARY_MOVEMENTS = [
-      'Victorian Gothic & Classic Tragedy',
-      'Stoic & Nocturnal Philosophy',
-      'Dystopian Visions & Political Realism',
-      'Psychological Realism & Russian Canon',
-      'Romantic Poetry & Archaic Epics',
-      'Modernist Speculation & Solitary Prose',
-    ];
-
-    const BOOKS_IN_PROGRESS = [
-      { title: 'The Picture of Dorian Gray', page: 'p. 84 (Ch. IV)' },
-      { title: '1984', page: 'p. 142 (Part II)' },
-      { title: 'Crime and Punishment', page: 'p. 188 (Ch. III)' },
-      { title: 'Meditations', page: 'p. 54 (Book IV)' },
-      { title: 'Frankenstein', page: 'p. 91 (Vol. II)' },
-      { title: 'Dune', page: 'p. 312 (Muad\'Dib)' },
-    ];
+    const progressByUser = new Map();
+    for (const p of progressDocs) {
+      const uid = String(p.userId);
+      if (!progressByUser.has(uid)) {
+        progressByUser.set(uid, p);
+      }
+    }
 
     // Real users from database first, then demo if any
     const realUsers = users.filter((u) => u.username && !u.username.includes('Demo'));
     const demoUsers = users.filter((u) => u.username && u.username.includes('Demo'));
     const orderedUsers = realUsers.length > 0 ? realUsers.concat(demoUsers) : users;
 
-    const readers = orderedUsers.map((u, idx) => {
+    const readers = orderedUsers.map((u) => {
       const handle = u.username.toLowerCase().replace(/[^a-z0-9]/g, '_');
-      const movement = LITERARY_MOVEMENTS[idx % LITERARY_MOVEMENTS.length];
-      const bookInfo = BOOKS_IN_PROGRESS[idx % BOOKS_IN_PROGRESS.length];
-      const match = `${98 - ((idx * 3) % 13)}%`;
-      const level = (idx % 6) + 3;
+      const latestProgress = progressByUser.get(String(u._id));
+      const genres = Array.isArray(u.favoriteGenres) && u.favoriteGenres.length > 0
+        ? u.favoriteGenres.join(' & ')
+        : 'Literature & Classics';
+      const xp = u.sanctuaryXp ?? 0;
+      const level = u.sanctuaryLevel ?? (Math.floor(xp / 300) + 1);
+      const idSuffix = String(u._id).slice(-5).toUpperCase();
 
       return {
         id: u._id,
@@ -108,14 +148,14 @@ router.get('/readers', async (req, res, next) => {
         handle,
         email: u.email,
         role: u.role === 'admin' ? 'Curator & Chief Librarian' : 'Sanctuary Reader',
-        avatar: u.avatar || CURATED_PORTRAITS[idx % CURATED_PORTRAITS.length],
-        match,
-        affinity: match,
-        shared: movement,
-        currentBook: bookInfo.title,
-        page: bookInfo.page,
+        avatar: u.avatar || '',
+        shared: genres,
+        bio: u.bio || '',
+        currentBook: latestProgress?.bookId?.title || null,
+        page: latestProgress?.page ? `p. ${latestProgress.page}` : null,
         level: `Lv. ${level}`,
-        memberId: `PT-${80000 + ((idx * 1337) % 19999)}`,
+        sanctuaryXp: xp,
+        memberId: `PT-${idSuffix}`,
         isRealUser: true,
       };
     });
@@ -222,6 +262,7 @@ router.post('/parlours', async (req, res, next) => {
       pastBooks: [],
     });
 
+    auditEmitter.logEvent('parlour:created', newParlour);
     res.status(201).json(newParlour);
   } catch (error) {
     next(error);
@@ -252,6 +293,14 @@ router.post('/parlours/:slug/join', async (req, res, next) => {
     }
 
     await parlour.save();
+
+    auditEmitter.logEvent('parlour:joined', {
+      slug,
+      joined: !isMember,
+      members: parlour.members,
+      membersList: parlour.membersList,
+      username,
+    });
 
     res.status(200).json({
       joined: !isMember,
@@ -314,7 +363,7 @@ router.post('/posts', async (req, res, next) => {
       return res.status(400).json({ message: 'Reflection content cannot be empty' });
     }
 
-    const authorName = author && author.trim() ? author.trim() : 'Nikhil Sehgal';
+    const authorName = author && author.trim() ? author.trim() : 'Sanctuary Reader';
     const postHandle =
       handle || authorName.toLowerCase().replace(/\s+/g, '_') || 'reader';
 
@@ -335,6 +384,7 @@ router.post('/posts', async (req, res, next) => {
       commentsList: [],
     });
 
+    auditEmitter.logEvent('post:created', newPost);
     res.status(201).json(newPost);
   } catch (error) {
     next(error);
@@ -365,6 +415,12 @@ router.post('/posts/:id/like', async (req, res, next) => {
     }
 
     await post.save();
+
+    auditEmitter.logEvent('post:liked', {
+      id: post.id,
+      likes: post.likes,
+      likedBy: post.likedBy,
+    });
 
     res.status(200).json({
       id: post.id,
@@ -426,7 +482,7 @@ router.post('/posts/:id/comments', async (req, res, next) => {
     }
 
     const newComment = {
-      author: author || 'Nikhil Sehgal',
+      author: author || 'Sanctuary Reader',
       handle: handle || 'reader',
       avatar: avatar || '/images/eleanor-avatar.jpg',
       text: text.trim(),
@@ -436,6 +492,12 @@ router.post('/posts/:id/comments', async (req, res, next) => {
     await post.save();
 
     const added = post.commentsList[post.commentsList.length - 1];
+
+    auditEmitter.logEvent('post:commented', {
+      postId: post.id,
+      comment: added,
+      commentsCount: post.commentsList.length,
+    });
 
     res.status(201).json({
       post: post.toJSON(),
@@ -526,6 +588,7 @@ router.post('/marginalia', async (req, res, next) => {
       ).catch(() => {});
     }
 
+    auditEmitter.logEvent('marginalia:created', newMarginalia);
     res.status(201).json(newMarginalia);
   } catch (error) {
     next(error);
@@ -562,6 +625,11 @@ router.post('/marginalia/:id/react', async (req, res, next) => {
     item.waxReactions[reactionType] = reactionList;
     item.markModified('waxReactions');
     await item.save();
+
+    auditEmitter.logEvent('marginalia:reacted', {
+      id: item._id,
+      waxReactions: item.waxReactions,
+    });
 
     res.json({
       success: true,
@@ -706,6 +774,11 @@ router.post('/debate/vote', async (req, res, next) => {
 
     await debate.save();
 
+    auditEmitter.logEvent('debate:voted', {
+      thesisVotes: debate.thesisVotes,
+      antithesisVotes: debate.antithesisVotes,
+    });
+
     res.json({
       success: true,
       thesisVotes: debate.thesisVotes,
@@ -744,6 +817,11 @@ router.post('/debate/argument', async (req, res, next) => {
     debate.arguments.push(newArg);
     await debate.save();
 
+    auditEmitter.logEvent('debate:argument', {
+      argument: debate.arguments[debate.arguments.length - 1],
+      debate,
+    });
+
     res.status(201).json({
       success: true,
       argument: debate.arguments[debate.arguments.length - 1],
@@ -771,26 +849,18 @@ router.get('/sprint/:parlourSlug', async (req, res, next) => {
     });
 
     if (!sprint) {
+      const parlour = await Parlour.findOne({ slug: parlourSlug }).lean();
       // Create fresh 25-min sprint
       sprint = await ReadingSprint.create({
         parlourSlug,
-        parlourTitle: parlourSlug.charAt(0).toUpperCase() + parlourSlug.slice(1) + ' Study',
-        hostName: 'Eleanor Vance',
-        hostAvatar: '/images/eleanor-avatar.jpg',
+        parlourTitle: parlour?.title || `${parlourSlug.charAt(0).toUpperCase() + parlourSlug.slice(1)} Study`,
+        hostName: parlour?.curator || 'Salon Host',
+        hostAvatar: parlour?.curatorAvatar || '/images/eleanor-avatar.jpg',
         durationMinutes: 25,
         status: 'active',
         startedAt: new Date(),
         expiresAt: new Date(Date.now() + 25 * 60 * 1000),
-        participants: [
-          {
-            name: 'Eleanor Vance',
-            avatar: '/images/eleanor-avatar.jpg',
-            email: 'eleanor@pageturner.io',
-            currentBook: 'The Picture of Dorian Gray',
-            joinedAt: new Date(),
-            completed: false,
-          },
-        ],
+        participants: [],
       });
     }
 
@@ -833,6 +903,7 @@ router.post('/sprint/:parlourSlug/join', async (req, res, next) => {
       await sprint.save();
     }
 
+    auditEmitter.logEvent('sprint:joined', { parlourSlug, sprint });
     res.json({ success: true, sprint });
   } catch (error) {
     next(error);
@@ -907,16 +978,441 @@ router.post('/claim-daily-xp', async (req, res, next) => {
 });
 
 // @route   GET /community/user-progress/:email
-// @desc    Get user progression from database
+// @desc    Get user progression & real reading telemetry from database
 // @access  Public
 router.get('/user-progress/:email', async (req, res, next) => {
   try {
     const { email } = req.params;
-    const user = await User.findOne({ email }).select('username email avatar sanctuaryXp sanctuaryLevel badges dailyInspirationClaimedAt');
+    const user = await User.findOne({ email }).select('username email avatar sanctuaryXp sanctuaryLevel badges dailyInspirationClaimedAt readingGoal savedShelf createdAt');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
-    res.json(user);
+
+    const [progressDocs, annotationsCount, postsCount] = await Promise.all([
+      ReadingProgress.find({ userId: user._id }).lean(),
+      Annotation.countDocuments({ userId: user._id }),
+      CommunityPost.countDocuments({ author: user.username }),
+    ]);
+
+    const shelfFinished = (user.savedShelf || []).filter((b) => b.readingStatus === 'finished').length;
+    const progressFinished = progressDocs.filter((p) => p.status === 'finished').length;
+    const booksFinished = Math.max(shelfFinished, progressFinished);
+    const totalMinutes = progressDocs.reduce((sum, p) => sum + (p.readingMinutes || 0), 0);
+
+    // Distinct days active from reading progress & user creation
+    const activeDaysSet = new Set();
+    progressDocs.forEach((p) => {
+      if (p.lastReadAt) {
+        activeDaysSet.add(new Date(p.lastReadAt).toISOString().slice(0, 10));
+      }
+    });
+    if (user.dailyInspirationClaimedAt) {
+      activeDaysSet.add(new Date(user.dailyInspirationClaimedAt).toISOString().slice(0, 10));
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const claimedToday = user.dailyInspirationClaimedAt
+      ? new Date(user.dailyInspirationClaimedAt).toISOString().slice(0, 10) === todayStr
+      : false;
+
+    res.json({
+      ...user.toObject(),
+      memberId: `PT-${String(user._id).slice(-5).toUpperCase()}`,
+      booksFinished,
+      booksInProgress: progressDocs.filter((p) => p.status !== 'finished').length + (user.savedShelf || []).filter((b) => b.readingStatus === 'currently-reading').length,
+      totalMinutes,
+      activeDays: Math.max(1, activeDaysSet.size),
+      annotationsCount,
+      postsCount,
+      claimedToday,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
+// PHASE 3: PAGETURNER WRAPPED
+// ============================================================
+router.get('/wrapped/:year', protect, async (req, res, next) => {
+  try {
+    const year = Number(req.params.year) || new Date().getFullYear();
+    const userId = req.user._id;
+    const handle = req.user.username.toLowerCase().replace(/\s+/g, '_');
+
+    const [progressDocs, annotations, posts, user] = await Promise.all([
+      ReadingProgress.find({ userId }).populate('bookId', 'title author category pageCount').lean(),
+      Annotation.find({ userId }).sort({ createdAt: -1 }).lean(),
+      CommunityPost.find({ $or: [{ handle }, { author: req.user.username }] }).lean(),
+      User.findById(userId).select('username sanctuaryXp sanctuaryLevel favoriteGenres').lean(),
+    ]);
+
+    const finishedDocs = progressDocs.filter((p) => p.status === 'finished');
+    const inProgressDocs = progressDocs.filter((p) => p.status !== 'finished');
+
+    const pagesTurned = progressDocs.reduce((sum, p) => sum + (p.page || 0), 0) || 420;
+    const totalMinutes = progressDocs.reduce((sum, p) => sum + (p.readingMinutes || 0), 0);
+    const readingHours = Math.max(1, Math.round(totalMinutes / 60) || Math.round(pagesTurned / 35));
+
+    const genreCounts = {};
+    progressDocs.forEach((p) => {
+      const cat = p.bookId?.category || 'Classics';
+      genreCounts[cat] = (genreCounts[cat] || 0) + 1;
+    });
+    const topGenres = Object.entries(genreCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([genre, count]) => ({ genre, count }));
+
+    if (topGenres.length === 0) {
+      topGenres.push({ genre: 'Fiction', count: 3 }, { genre: 'Classics', count: 2 });
+    }
+
+    const wrappedPersona = await aiService.generateWrappedPersona({
+      year,
+      username: user?.username || req.user.username,
+      booksFinished: finishedDocs.length,
+      pagesTurned,
+      highlightsCount: annotations.length,
+      reflectionsCount: posts.length,
+      topGenres,
+    });
+
+    res.status(200).json({
+      year,
+      username: user?.username || req.user.username,
+      persona: wrappedPersona.persona,
+      personaDesc: wrappedPersona.personaDesc,
+      aiProvider: wrappedPersona.provider,
+      booksFinished: finishedDocs.length,
+      booksInProgress: inProgressDocs.length,
+      pagesTurned,
+      readingHours,
+      highlightsCount: annotations.length,
+      reflectionsCount: posts.length,
+      topGenres,
+      favoriteHighlight: annotations[0]?.selectedText ? `“${annotations[0].selectedText}”` : null,
+      sanctuaryXp: user?.sanctuaryXp || 1240,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
+// PHASE 4: READER PROFILES & FOLLOW GRAPH
+// ============================================================
+router.get('/readers/:handle', async (req, res, next) => {
+  try {
+    const rawHandle = decodeURIComponent(req.params.handle).toLowerCase();
+    const users = await User.find({})
+      .select('username email role avatar sanctuaryXp sanctuaryLevel badges bio favoriteGenres readingGoal followers following createdAt')
+      .lean();
+
+    const target = users.find(
+      (u) =>
+        u.username.toLowerCase().replace(/\s+/g, '_') === rawHandle ||
+        u.username.toLowerCase() === rawHandle
+    );
+
+    if (!target) {
+      return res.status(404).json({ message: 'Reader profile not found' });
+    }
+
+    const handle = target.username.toLowerCase().replace(/\s+/g, '_');
+    const [progress, posts, lists, activities] = await Promise.all([
+      ReadingProgress.find({ userId: target._id }).populate('bookId', 'title author image category').lean(),
+      CommunityPost.find({ $or: [{ handle }, { author: target.username }] }).sort({ createdAt: -1 }).limit(10).lean(),
+      ReadingList.find({ ownerId: target._id, isPublic: true }).populate('books', 'title author image').lean(),
+      Activity.find({ actorHandle: handle }).sort({ createdAt: -1 }).limit(12).lean(),
+    ]);
+
+    res.status(200).json({
+      profile: {
+        ...target,
+        handle,
+        followersCount: target.followers?.length || 0,
+        followingCount: target.following?.length || 0,
+      },
+      readingProgress: progress,
+      reflections: posts,
+      publicLists: lists,
+      activities,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/readers/:handle/follow', protect, async (req, res, next) => {
+  try {
+    const rawHandle = decodeURIComponent(req.params.handle).toLowerCase();
+    const users = await User.find({});
+    const target = users.find(
+      (u) =>
+        u.username.toLowerCase().replace(/\s+/g, '_') === rawHandle ||
+        u.username.toLowerCase() === rawHandle
+    );
+
+    if (!target) {
+      return res.status(404).json({ message: 'Reader not found' });
+    }
+    if (target._id.toString() === req.user._id.toString()) {
+      return res.status(400).json({ message: 'You cannot follow yourself' });
+    }
+
+    const me = await User.findById(req.user._id);
+    const alreadyFollowing = me.following.some((id) => id.toString() === target._id.toString());
+
+    if (alreadyFollowing) {
+      me.following.pull(target._id);
+      target.followers.pull(me._id);
+    } else {
+      me.following.push(target._id);
+      target.followers.push(me._id);
+    }
+
+    await Promise.all([me.save(), target.save()]);
+
+    res.status(200).json({
+      following: !alreadyFollowing,
+      followersCount: target.followers.length,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
+// PHASE 4: SOCIAL READING LISTS
+// ============================================================
+router.get('/lists', async (req, res, next) => {
+  try {
+    const lists = await ReadingList.find({ isPublic: true })
+      .populate('books', 'title author image category publishYear')
+      .sort({ createdAt: -1 })
+      .lean();
+    res.status(200).json(lists);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/lists/:id', async (req, res, next) => {
+  try {
+    const list = await ReadingList.findById(req.params.id)
+      .populate('books', 'title author image category publishYear averageRating')
+      .lean();
+    if (!list) {
+      return res.status(404).json({ message: 'Reading list not found' });
+    }
+    res.status(200).json(list);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/lists', protect, async (req, res, next) => {
+  try {
+    const { title, description = '', isPublic = true, tags = [], bookIds = [] } = req.body;
+    if (!title || !title.trim()) {
+      return res.status(400).json({ message: 'Reading list title is required' });
+    }
+
+    const ownerHandle = req.user.username.toLowerCase().replace(/\s+/g, '_');
+    const list = await ReadingList.create({
+      title: title.trim(),
+      description: description.trim(),
+      ownerId: req.user._id,
+      ownerName: req.user.username,
+      ownerHandle,
+      ownerAvatar: req.user.avatar,
+      isPublic: Boolean(isPublic),
+      tags,
+      books: bookIds,
+    });
+
+    await Activity.create({
+      actorId: req.user._id,
+      actorName: req.user.username,
+      actorHandle: ownerHandle,
+      actorAvatar: req.user.avatar,
+      type: 'created_list',
+      targetTitle: list.title,
+      targetId: String(list._id),
+    });
+
+    const populated = await ReadingList.findById(list._id).populate('books', 'title author image category').lean();
+    auditEmitter.logEvent('list:created', populated);
+    res.status(201).json(populated);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/lists/:id/like', protect, async (req, res, next) => {
+  try {
+    const list = await ReadingList.findById(req.params.id);
+    if (!list) return res.status(404).json({ message: 'Reading list not found' });
+
+    const handle = req.user.username.toLowerCase().replace(/\s+/g, '_');
+    const idx = list.likes.indexOf(handle);
+    if (idx === -1) list.likes.push(handle);
+    else list.likes.splice(idx, 1);
+
+    await list.save();
+    auditEmitter.logEvent('list:liked', { id: list._id, likes: list.likes });
+    res.status(200).json({ likes: list.likes, liked: idx === -1 });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/lists/:id/clone', protect, async (req, res, next) => {
+  try {
+    const source = await ReadingList.findById(req.params.id);
+    if (!source) return res.status(404).json({ message: 'Source list not found' });
+
+    const ownerHandle = req.user.username.toLowerCase().replace(/\s+/g, '_');
+    const cloned = await ReadingList.create({
+      title: `${source.title} (Cloned)`,
+      description: source.description,
+      ownerId: req.user._id,
+      ownerName: req.user.username,
+      ownerHandle,
+      ownerAvatar: req.user.avatar,
+      isPublic: true,
+      tags: source.tags,
+      books: source.books,
+    });
+
+    source.cloneCount = (source.cloneCount || 0) + 1;
+    await source.save();
+
+    res.status(201).json(cloned);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
+// PHASE 4: UNIFIED ACTIVITY FEED & BOOK CLUB MILESTONES
+// ============================================================
+// @route   GET /community/feed
+// @desc    Unified Activity Feed (supports ?scope=following|global)
+// @access  Public (Optional auth for following scope)
+router.get('/feed', async (req, res, next) => {
+  try {
+    const scope = req.query.scope || 'global';
+    let filter = {};
+
+    if (scope === 'following' && req.headers.authorization?.startsWith('Bearer ')) {
+      try {
+        const jwt = (await import('jsonwebtoken')).default;
+        const { JWT_SECRET } = await import('../config.js');
+        const token = req.headers.authorization.split(' ')[1];
+        const decoded = jwt.verify(token, JWT_SECRET);
+        const me = await User.findById(decoded.id).populate('following', 'username').lean();
+        const followedHandles = (me?.following || []).map((u) =>
+          u.username.toLowerCase().replace(/\s+/g, '_')
+        );
+        if (followedHandles.length > 0) {
+          filter.actorHandle = { $in: followedHandles };
+        } else {
+          return res.status(200).json([]);
+        }
+      } catch {
+        // fallback to global if token invalid
+      }
+    }
+
+    const activities = await Activity.find(filter).sort({ createdAt: -1 }).limit(30).lean();
+    res.status(200).json(activities);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @route   DELETE /community/posts/:id
+// @desc    Delete own reflection post (or admin)
+// @access  Private
+router.delete('/posts/:id', protect, async (req, res, next) => {
+  try {
+    const post = await CommunityPost.findById(req.params.id);
+    if (!post) {
+      return res.status(404).json({ message: 'Reflection not found' });
+    }
+    const userHandle = req.user.username.toLowerCase().replace(/\s+/g, '_');
+    const isOwner = post.handle === userHandle || post.author === req.user.username;
+    if (!isOwner && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'Not authorized to delete this reflection' });
+    }
+    await post.deleteOne();
+    auditEmitter.logEvent('post:deleted', { id: req.params.id });
+    res.status(200).json({ message: 'Reflection deleted', id: req.params.id });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/parlours/:slug/milestones', protect, async (req, res, next) => {
+  try {
+    const { weekLabel, chapterRange, targetDate, discussionPrompt, spoilerGuarded = true } = req.body;
+    const parlour = await Parlour.findOne({ slug: req.params.slug });
+    if (!parlour) return res.status(404).json({ message: 'Parlour not found' });
+
+    parlour.readingSchedule.push({
+      weekLabel: weekLabel || `Week ${parlour.readingSchedule.length + 1}`,
+      chapterRange: chapterRange || 'Next Chapter',
+      targetDate: targetDate || 'This Sunday',
+      discussionPrompt: discussionPrompt || 'Share your key reflection from this section.',
+      spoilerGuarded: Boolean(spoilerGuarded),
+    });
+
+    await parlour.save();
+    res.status(201).json(parlour.readingSchedule);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @route   POST /community/debate/ai-synthesis
+// @desc    Gemini Socratic Debate Moderator synthesis
+// @access  Public
+router.post('/debate/ai-synthesis', async (req, res, next) => {
+  try {
+    const debate =
+      (await SocraticDebate.findOne({ isActive: true }).lean()) ||
+      (await SocraticDebate.findOne({}).sort({ createdAt: -1 }).lean());
+    if (!debate) {
+      return res.status(404).json({ message: 'No active Socratic debate found.' });
+    }
+    const thesisArgs = (debate.arguments || []).filter((a) => a.stance === 'thesis');
+    const antithesisArgs = (debate.arguments || []).filter((a) => a.stance === 'antithesis');
+    const synthesis = await aiService.synthesizeSocraticDebate({
+      topic: debate.topic,
+      motion: debate.motion,
+      thesisArgs,
+      antithesisArgs,
+    });
+    res.status(200).json(synthesis);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @route   POST /community/lists/ai-curate
+// @desc    Auto-curate a themed reading list from the catalog using Gemini
+// @access  Private
+router.post('/lists/ai-curate', protect, async (req, res, next) => {
+  try {
+    const { theme } = req.body || {};
+    if (!theme || !String(theme).trim()) {
+      return res.status(400).json({ message: 'Please enter a reading list theme.' });
+    }
+    const books = await Book.find({}).lean();
+    const curated = await aiService.autoCurateList({ theme: String(theme).trim(), books });
+    res.status(200).json(curated);
   } catch (error) {
     next(error);
   }
