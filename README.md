@@ -24,7 +24,7 @@ A production-grade, full-stack MERN (MongoDB, Express.js, React 18, Node.js) boo
 - **🔐 User Registration & Authentication**: Secure account creation and login with `bcrypt` password hashing.
 - **🛡️ JWT Session Management**: JSON Web Tokens stored securely in localStorage with automatic Axios request interceptors.
 - **👑 Role-Based Authorization**: Distinct **Admin** and **Member** permissions. Administrative routes (`/books/create`, `/books/edit/:id`, `/books/delete/:id`) are strictly guarded on both frontend (`ProtectedRoute`) and backend (`protect`, `admin` middleware).
-- **⚡ 1-Click Demo Logins**: Dedicated **Admin Demo** and **Student Demo** autofill triggers on the login page for rapid testing.
+- **⚡ 1-Click Demo Logins**: Dedicated **Admin Demo** and **Student Demo** autofill triggers on the login page for rapid testing..
 
 ### 4. Community Reviews & Ratings
 - **⭐ Interactive Reviews**: Authenticated members can leave 1–5 star ratings and detailed written feedback on any book.
