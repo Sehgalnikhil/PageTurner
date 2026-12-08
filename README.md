@@ -17,8 +17,8 @@ A production-grade, full-stack MERN (MongoDB, Express.js, React 18, Node.js) boo
 - **🔍 Detailed Quick Preview Modal**: Backdrop blur modal displaying structured book metadata without leaving the main page.
 
 ### 2. Reading List & Bookmarks (Global State)
-- **🔖 Global Reading List Drawer**: Users can bookmark books from anywhere in the app (cards, table, or details page).
-- **💾 LocalStorage Persistence**: Reading list state persists across browser reloads via React Context API.
+- 🔖 Global Reading List Drawer**: Users can bookmark books from anywhere in the app (cards, table, or details page).
+- 💾 LocalStorage Persistence**: Reading list state persists across browser reloads via React Context API.
 
 ### 3. Authentication & Role-Based Access Control
 - **🔐 User Registration & Authentication**: Secure account creation and login with `bcrypt` password hashing.
