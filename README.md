@@ -1,6 +1,6 @@
 # 📚 PageTurner — Modern Book Management System (MERN Stack)
 
-A production-grade, full-stack MERN (MongoDB, Express.js, React 18, Node.js) book management application with a professional matte UI/UX design. Catalog, search, filter, preview, bookmark, review, and manage book collections with real-time UI synchronization.
+A production-grade, full-stack MERN (MongoDB, Express.js, React 18, Node.js) book management application with a professional matte UI/UX design.Catalog, search, filter, preview, bookmark, review, and manage book collections with real-time UI synchronization.
 
 ---
 
