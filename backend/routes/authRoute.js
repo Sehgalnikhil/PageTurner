@@ -17,7 +17,7 @@ import {
 } from '../services/emailService.js';
 
 const router = express.Router();
-
+// JWT
 // Generate JWT (Lectures 57, 60: JWT Authentication & Storage)
 const generateToken = (id) => {
   return jwt.sign({ id }, JWT_SECRET, {
