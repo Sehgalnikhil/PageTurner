@@ -11,7 +11,7 @@ import { aiService } from '../services/aiService.js';
 import { auditEmitter } from '../utils/eventBus.js';
 
 const router = express.Router();
-
+//
 // ============================================================
 // PERSONAL READING SHELF (MONGODB PERSISTENCE)
 // ============================================================
