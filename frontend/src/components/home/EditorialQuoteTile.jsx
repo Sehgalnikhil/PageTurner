@@ -1,4 +1,3 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { PiQuotesBold, PiBookOpenTextBold } from 'react-icons/pi';
 
@@ -34,11 +33,11 @@ const EditorialQuoteTile = ({ quoteIndex = 0 }) => {
 
   return (
     <article
-      className={`group w-full rounded-2xl p-6 sm:p-7 border ${item.tone} text-[#302A27] shadow-subtle hover:shadow-card cute-card-tilt transition-all duration-200 ease-out relative overflow-hidden flex flex-col justify-between`}
+      className={`anim-deckle-hover anim-vellum-glint group w-full rounded-2xl p-6 sm:p-7 border ${item.tone} text-[#302A27] shadow-subtle hover:shadow-card transition-all duration-200 ease-out relative overflow-hidden flex flex-col justify-between`}
     >
       <PiQuotesBold className="text-3xl text-[#8D263B]/25 group-hover:text-[#8D263B]/60 group-hover:scale-110 transition-all duration-300 mb-3" />
 
-      <blockquote className="font-serif text-[18px] sm:text-[20px] italic font-normal text-[#241C16] leading-relaxed mb-4">
+      <blockquote className="anim-serif-focus font-serif text-[18px] sm:text-[20px] italic font-normal text-[#241C16] leading-relaxed mb-4">
         &ldquo;{item.quote}&rdquo;
       </blockquote>
 

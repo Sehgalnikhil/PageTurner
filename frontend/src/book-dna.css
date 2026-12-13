@@ -1,0 +1,115 @@
+.dna-page { color: var(--library-ink); }
+.dna-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .71fr); gap: 20px; align-items: center;
+  padding: clamp(22px, 5.3vw, 66px); border-radius: 20px; overflow: hidden;
+  background: radial-gradient(ellipse at 87% 39%, #44765e, transparent 66%), #14332b;
+  color: #f4fbf6; box-shadow: var(--glass-shadow);
+}
+.dna-hero h1 { font-size: clamp(47px, 9vw, 102px); line-height: .96; }
+.dna-hero p { font-size: clamp(15px, 1.9vw, 18px); color: #dbeee3; max-width: 46ch; margin-block: 14px 21px; }
+.dna-hero-actions, .dna-pick-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.dna-hero-actions .edition-button { background: #e4f3e8; color: #193a31; border-color: transparent; }
+.dna-hero-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px; font-size: 14px; font-weight: 650; }
+.dna-hero-link:hover { text-decoration: underline; }
+.dna-hero-books .library-cover-stack { width: 100%; }
+.dna-workspace { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 13px; margin-block: clamp(19px, 4vw, 34px); align-items: start; }
+.dna-workspace > section { padding: clamp(14px, 2.3vw, 26px); min-width: 0; }
+.dna-section-head { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 8px; margin-bottom: 13px; }
+.dna-section-head h2 { font-size: clamp(26px, 3.3vw, 42px); line-height: 1.08; }
+.dna-section-head p, .dna-profile-summary { margin-top: 5px; font-size: 14px; color: var(--library-muted); }
+.dna-section-head .edition-button { min-height: 37px; }
+.dna-shelf-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-block: 11px; }
+.dna-shelf-stats div { border: 1px solid var(--library-line); background: var(--glass-hover); padding: 9px; border-radius: 10px; }
+.dna-shelf-stats dt { color: var(--library-muted); font-size: 12px; }
+.dna-shelf-stats dd { margin: 0; font-size: clamp(20px, 4vw, 31px); line-height: 1.14; font-weight: 700; }
+.dna-source { width: fit-content; max-width: 100%; flex-wrap: wrap; margin-bottom: 11px; }
+.dna-empty { color: var(--library-muted); border: 1px dashed var(--library-line); padding: 11px; border-radius: 9px; font-size: 14px; }
+.dna-empty .edition-button { margin-top: 8px; min-height: 35px; }
+.dna-profile-summary { margin-block: 7px; }
+.dna-profile-summary strong { color: var(--library-ink); }
+.dna-strands { display: grid; gap: 4px; }
+.dna-strands button {
+  display: grid; grid-template-columns: minmax(85px, .8fr) minmax(40px, 1fr) minmax(36px, auto); align-items: center;
+  width: 100%; text-align: left; gap: 8px; border: 1px solid transparent; border-radius: 7px; padding: 8px 5px;
+  font-size: 13px; cursor: pointer;
+}
+.dna-strands button:hover { border-color: var(--library-line); background: var(--glass-hover); }
+.dna-strands strong { text-align: end; }
+.dna-strands meter { width: 100%; height: 10px; }
+.dna-strands meter::-webkit-meter-bar { background: var(--library-mat); border: 0; border-radius: 20px; }
+.dna-strands meter::-webkit-meter-optimum-value { background: var(--strand-color, #608b78); border-radius: 20px; }
+.dna-strands meter::-moz-meter-bar { background: var(--strand-color, #608b78); border-radius: 20px; }
+.dna-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 10px; margin-bottom: 13px; }
+.dna-select { display: grid; gap: 3px; font-size: 13px; font-weight: 650; }
+.dna-filters select {
+  width: 100%; min-width: 0; border: 1px solid var(--library-line); border-radius: 8px;
+  padding: 8px; min-height: 40px; background: var(--library-white); color: var(--library-ink); font-size: 14px;
+}
+.dna-checkbox { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--library-muted); cursor: pointer; }
+.dna-checkbox input { width: 16px; height: 16px; accent-color: #34725e; }
+.dna-filters .dna-checkbox { grid-column: 1 / -1; }
+.dna-wheel-layout { display: grid; grid-template-columns: minmax(122px, .75fr) minmax(0, 1fr); gap: 13px; align-items: center; }
+.dna-wheel-wrap {
+  position: relative; display: grid; place-items: center; width: min(100%, 194px); aspect-ratio: 1; margin: 4px auto 10px;
+  isolation: isolate;
+}
+.dna-wheel {
+  position: absolute; inset: 4px; border-radius: 50%; background: var(--library-mat); border: 4px solid var(--library-white);
+  box-shadow: 0 8px 18px #132a2848, 0 0 0 1px var(--library-line); transition: transform 1s cubic-bezier(.18,.7,.17,1);
+}
+.dna-wheel span {
+  display: grid; place-items: center; position: absolute; translate: -50% -50%; width: 22px; height: 22px;
+  border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; transition: rotate 1s cubic-bezier(.18,.7,.17,1);
+}
+.dna-wheel span[data-winner="true"] { color: #18362d; background: #e4f3e8; }
+.dna-wheel-pointer {
+  position: absolute; top: -2px; z-index: 1; width: 19px; height: 18px; clip-path: polygon(0 0,100% 0,50% 100%);
+  background: #f2d79e; filter: drop-shadow(0 2px 5px #1238);
+}
+.dna-wheel-hub {
+  display: grid; place-items: center; position: relative; width: 33px; height: 33px; border-radius: 50%;
+  color: #173b32; background: #e4f3e8; font-size: 16px; border: 1px solid #c5d4ca;
+}
+.dna-spin-button { width: 100%; }
+.dna-wheel-caption { text-align: center; color: var(--library-muted); font-size: 12px; margin-top: 5px; }
+.dna-wheel-side h3, .dna-history h3 { font: 650 14px / 1.2 'DM Sans', system-ui, sans-serif; margin-bottom: 5px; }
+.dna-wheel-side ol { display: grid; gap: 3px; }
+.dna-wheel-side li { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 6px; font-size: 13px; line-height: 1.18; overflow-wrap: anywhere; }
+.dna-wheel-side li[data-selected="true"] { background: var(--glass-hover); font-weight: 700; }
+.dna-wheel-side li > span {
+  display: grid; place-items: center; flex: none; width: 19px; height: 19px; border-radius: 50%; color: white; font-size: 11px;
+}
+.dna-pick {
+  display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--library-line); border-radius: 10px;
+  background: var(--glass-hover); margin-top: 13px;
+}
+.dna-pick img { display: block; width: clamp(44px, 7vw, 74px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 5px; }
+.dna-pick h3 { font-size: clamp(19px, 2vw, 25px); line-height: 1.11; overflow-wrap: anywhere; }
+.dna-pick h3 a:hover { text-decoration: underline; }
+.dna-pick p { color: var(--library-muted); font-size: 13px; }
+.dna-pick .dna-pick-info { font-size: 12px; margin-bottom: 4px; }
+.dna-pick-actions { margin-top: 7px; }
+.dna-pick-actions .edition-button, .dna-history .edition-button { padding: 5px 7px; min-height: 34px; font-size: 12px; }
+.dna-history { margin-top: 12px; }
+.dna-history ol, .dna-genre-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.dna-genre-picker { margin-bottom: 15px; }
+.dna-genre-picker .edition-button { min-height: 36px; padding: 5px 9px; }
+.dna-book-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dna-book-grid .library-book { min-width: 0; }
+.dna-load-more { margin: 13px auto 0; display: flex; width: fit-content; }
+.dna-page [id^="dna-"] { scroll-margin-top: 90px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dna-pick { animation: library-enter 230ms var(--motion-ease) backwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dna-wheel, .dna-wheel span { transition: none; }
+}
+@media (max-width: 870px) {
+  .dna-workspace { grid-template-columns: minmax(0, 1fr); }
+  .dna-book-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .dna-hero { grid-template-columns: minmax(0, 1fr); }
+  .dna-hero-books { display: none; }
+  .dna-book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+}

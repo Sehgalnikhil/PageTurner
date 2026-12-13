@@ -1,4 +1,5 @@
 import express from 'express';
+import { DispatchSubscriber } from '../models/dispatchSubscriberModel.js';
 import v8 from 'v8';
 import fs from 'fs/promises';
 import path from 'path';
@@ -6,9 +7,39 @@ import { fileURLToPath } from 'url';
 import { Readable } from 'stream';
 import { auditEmitter } from '../utils/eventBus.js';
 
+import { readSiteSettings } from '../models/siteSettingsModel.js';
 const router = express.Router();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+router.get('/site-settings', async (req, res, next) => {
+  try {
+    const { communityReadOnly, studioReadOnly, newsletterOpen } = await readSiteSettings();
+    res.set('Cache-Control', 'no-store');
+    res.json({ communityReadOnly, studioReadOnly, newsletterOpen });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/dispatch/subscribe', async (req, res, next) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return res.status(400).json({ message: 'Enter a valid email address.' });
+  }
+
+  try {
+    if (!(await readSiteSettings()).newsletterOpen) {
+      return res.status(423).json({ message: 'Newsletter signup is temporarily closed.' });
+    }
+    await DispatchSubscriber.init();
+    await DispatchSubscriber.updateOne({ email }, { $setOnInsert: { email } }, { upsert: true });
+  } catch (error) {
+    if (error.code !== 11000) return next(error);
+  }
+
+  return res.status(200).json({ subscribed: true });
+});
 
 // @route   GET /system/info
 // @desc    Lectures 49 & 50: Node.js Runtime, V8 Engine Stats, Global Objects & Event Loop

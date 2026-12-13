@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PiSparkleBold,
@@ -14,6 +14,7 @@ import {
 import { useSnackbar } from 'notistack';
 import Navbar from '../components/Navbar';
 import Footer from '../components/layout/Footer';
+import QuoteExportModal from '../components/common/QuoteExportModal';
 import { communityService } from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 import { playPageFlipSound, playRevealChime } from '../utils/soundEffects';
@@ -25,7 +26,10 @@ const Wrapped = () => {
 
   const [wrapped, setWrapped] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [slideIndex, setSlideIndex] = useState(0);
+  const [showStoryExport, setShowStoryExport] = useState(false);
   const year = new Date().getFullYear();
 
   useEffect(() => {
@@ -39,23 +43,7 @@ const Wrapped = () => {
         }
       })
       .catch(() => {
-        if (mounted) {
-          setWrapped({
-            year,
-            username: user?.username || 'Sanctuary Reader',
-            persona: 'Your Story Begins',
-            personaDesc: 'Open any volume in the Sanctuary Reader or inscribe reflections to build your live literary archive.',
-            booksFinished: 0,
-            booksInProgress: 0,
-            pagesTurned: 0,
-            readingHours: 0,
-            highlightsCount: 0,
-            reflectionsCount: 0,
-            topGenres: [],
-            favoriteHighlight: null,
-            sanctuaryXp: user?.sanctuaryXp || 0,
-          });
-        }
+        if (mounted) setLoadError(true);
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -63,7 +51,7 @@ const Wrapped = () => {
     return () => {
       mounted = false;
     };
-  }, [year]);
+  }, [year, user?._id, retry]);
 
   const slides = wrapped
     ? [
@@ -85,10 +73,10 @@ const Wrapped = () => {
         },
         {
           eyebrow: 'Atmospheres & Genres',
-          title: `Most Drawn to ${wrapped.topGenres?.[0]?.genre || 'Classics'}`,
-          accent: wrapped.topGenres?.map((g) => g.genre).join(' · ') || 'Fiction · Classics',
-          body: 'Your shelf reveals a taste for enduring prose, layered characters, and worlds worth lingering inside.',
-          stat: `${wrapped.topGenres?.length || 3} Core Canons`,
+          title: wrapped.topGenres?.length ? `Most read: ${wrapped.topGenres[0].genre}` : 'Your reading genres',
+          accent: wrapped.topGenres?.map((g) => g.genre).join(' · ') || 'No genres logged yet',
+          body: 'Genres are based on the books you logged this year.',
+          stat: `${wrapped.topGenres?.length || 0} genres`,
           icon: PiClockBold,
         },
         {
@@ -107,14 +95,18 @@ const Wrapped = () => {
   const currentSlide = slides[slideIndex];
   const SlideIcon = currentSlide?.icon || PiSparkleBold;
 
-  const handleShare = () => {
+  const handleShare = async () => {
     const summary = `My ${year} PageTurner Wrapped: ${wrapped?.persona} • ${wrapped?.booksFinished} books finished, ${wrapped?.pagesTurned} pages turned!`;
-    navigator.clipboard?.writeText(summary);
-    enqueueSnackbar('Copied your PageTurner Wrapped summary to clipboard!', { variant: 'success' });
+    try {
+      await navigator.clipboard.writeText(summary);
+      enqueueSnackbar('Wrapped summary copied.', { variant: 'success' });
+    } catch {
+      enqueueSnackbar('Could not copy the summary.', { variant: 'error' });
+    }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F2E9] text-[#32221D]">
+    <div className="library-route wrapped-page min-h-screen flex flex-col bg-[#F7F2E9] text-[var(--library-ink)]">
       <Navbar />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-10 flex flex-col items-center justify-center">
@@ -122,7 +114,7 @@ const Wrapped = () => {
           <button
             type="button"
             onClick={() => navigate('/community')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#827363] hover:text-[#812638] cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--library-muted)] hover:text-[#812638] cursor-pointer"
           >
             <PiArrowLeftBold />
             <span>Back to Salon</span>
@@ -131,24 +123,33 @@ const Wrapped = () => {
           <button
             type="button"
             onClick={handleShare}
-            className="px-4 py-1.5 rounded-full bg-[#FFFCF6] border border-[#E9DDCC] hover:border-[#812638] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            disabled={!wrapped}
+            className="px-4 py-1.5 rounded-full bg-[var(--library-white)] border border-[var(--library-line)] hover:border-[#812638] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
           >
             <PiShareNetworkBold className="text-[#812638]" />
             <span>Share Wrapped</span>
           </button>
         </div>
 
-        {loading || !currentSlide ? (
-          <div className="w-full p-16 rounded-3xl bg-[#FFFCF6] border border-[#E9DDCC] text-center font-serif italic text-[#827363]">
+        {loadError ? (
+          <div className="edition-panel edition-note p-6" role="alert">
+            Could not load your reading year. <button className="edition-button" type="button" onClick={() => {
+              setLoadError(false); setLoading(true); setRetry((value) => value + 1);
+            }}>Retry</button>
+          </div>
+        ) : loading || !currentSlide ? (
+          <div className="w-full p-16 edition-panel text-center font-serif italic text-[var(--library-muted)]">
             Compiling your {year} reading archive...
           </div>
         ) : (
-          <div className="w-full rounded-3xl bg-[#FFFCF6] border-2 border-[#E9DDCC] shadow-[0_18px_50px_rgba(50,34,29,0.08)] p-8 sm:p-12 text-center relative overflow-hidden">
+          <div className="w-full edition-panel wrapped-story p-8 sm:p-12 text-center relative overflow-hidden">
             {/* Slide Progress Dots */}
             <div className="flex items-center justify-center gap-2 mb-8">
               {slides.map((_, idx) => (
                 <button
                   key={idx}
+                  aria-label={`Go to card ${idx + 1}`}
+                  aria-current={idx === slideIndex ? 'step' : undefined}
                   type="button"
                   onClick={() => {
                     playPageFlipSound();
@@ -169,7 +170,7 @@ const Wrapped = () => {
               {currentSlide.eyebrow}
             </span>
 
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#32221D] leading-tight">
+            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[var(--library-ink)] leading-tight">
               {currentSlide.title}
             </h1>
 
@@ -177,17 +178,27 @@ const Wrapped = () => {
               {currentSlide.accent}
             </p>
 
-            <p className="text-sm text-[#63554A] max-w-lg mx-auto mt-5 leading-relaxed">
+            <p className="text-sm text-[var(--library-muted)] max-w-lg mx-auto mt-5 leading-relaxed">
               {currentSlide.body}
             </p>
 
-            <div className="mt-7 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F7F2E9] border border-[#E9DDCC] font-mono text-xs font-semibold text-[#32221D]">
-              <PiFeatherBold className="text-[#812638]" />
-              <span>{currentSlide.stat}</span>
+            <div className="mt-7 flex items-center justify-center gap-2.5 flex-wrap">
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F7F2E9] border border-[var(--library-line)] font-mono text-xs font-semibold text-[var(--library-ink)]">
+                <PiFeatherBold className="text-[#812638]" />
+                <span>{currentSlide.stat}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStoryExport(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#812638]/10 hover:bg-[#812638] text-[#812638] hover:text-white border border-[#812638]/25 text-xs font-semibold transition-all cursor-pointer"
+              >
+                <PiShareNetworkBold />
+                <span>Export Story PNG</span>
+              </button>
             </div>
 
             {/* Slide Navigation */}
-            <div className="mt-10 pt-6 border-t border-[#E9DDCC] flex items-center justify-between">
+            <div className="mt-10 pt-6 border-t border-[var(--library-line)] flex items-center justify-between">
               <button
                 type="button"
                 disabled={slideIndex === 0}
@@ -195,13 +206,13 @@ const Wrapped = () => {
                   playPageFlipSound();
                   setSlideIndex((i) => Math.max(0, i - 1));
                 }}
-                className="px-4 py-2 rounded-full border border-[#E9DDCC] disabled:opacity-35 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[var(--library-line)] disabled:opacity-35 text-xs font-medium flex items-center gap-1 cursor-pointer"
               >
                 <PiCaretLeftBold />
                 <span>Previous</span>
               </button>
 
-              <span className="font-mono text-[11px] text-[#827363]">
+              <span className="font-mono text-[11px] text-[var(--library-muted)]">
                 {slideIndex + 1} / {slides.length}
               </span>
 
@@ -220,6 +231,15 @@ const Wrapped = () => {
           </div>
         )}
       </main>
+
+      <QuoteExportModal
+        isOpen={showStoryExport}
+        onClose={() => setShowStoryExport(false)}
+        quote={currentSlide ? `${currentSlide.title} — ${currentSlide.accent}. ${currentSlide.body}` : ''}
+        bookTitle={`PageTurner Wrapped ${year}`}
+        author={wrapped?.username || 'Sanctuary Reader'}
+        subtitle={`PAGETURNER WRAPPED • ${year}`}
+      />
 
       <Footer />
     </div>

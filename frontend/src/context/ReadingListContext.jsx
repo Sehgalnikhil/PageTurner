@@ -1,6 +1,8 @@
-import React, { createContext, useState, useEffect, useContext, useRef } from 'react';
+import { createContext, useState, useEffect, useContext, useRef } from 'react';
 import { AuthContext } from './AuthContext';
-import { readerService } from '../services/api';
+import { readerService, bookService } from '../services/api';
+
+import { useLiveStream } from '../utils/liveEvents';
 
 // Global Context for Bookmarks & Reading List with live MongoDB sync
 export const ReadingListContext = createContext();
@@ -88,6 +90,24 @@ export const ReadingListProvider = ({ children }) => {
       return () => clearTimeout(timer);
     }
   }, [readingList, user?.token, storageKey]);
+
+  const refreshSavedBook = ({ id, bookId } = {}) => {
+    const key = String(id || bookId || '');
+    if (!readingList.some((item) => String(item._id) === key)) return;
+    bookService.getById(key, { fresh: true }).then(({ data }) => {
+      setReadingList((current) => current.map((item) => String(item._id) === key ? {
+        ...item, title: data.title, author: data.author, publishYear: data.publishYear,
+        category: data.category, image: data.image, averageRating: data.averageRating,
+      } : item));
+    }).catch(() => {});
+  };
+
+  useLiveStream({
+    'book:updated': refreshSavedBook,
+    'review:added': refreshSavedBook,
+    'review:updated': refreshSavedBook,
+    'review:deleted': refreshSavedBook,
+  });
 
   const toggleBook = (book, initialStatus = 'want-to-read') => {
     setReadingList((prev) => {

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useContext } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef, useContext } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import ePub from 'epubjs';
 import {
   PiArrowLeftBold,
@@ -18,10 +18,12 @@ import {
   PiSparkleBold,
 } from 'react-icons/pi';
 import { useSnackbar } from 'notistack';
-import { readerService } from '../services/api';
+import { readerService, API_BASE_URL } from '../services/api';
 import { AuthContext } from '../context/AuthContext';
-import { CHAPTER_EXCERPTS } from '../data/bookExcerpts';
 import { playPageFlipSound, playWaxSealCrack } from '../utils/soundEffects';
+
+import ReaderCheckpoint from '../components/ReaderCheckpoint';
+import { useLiveStream } from '../utils/liveEvents';
 
 const THEMES = {
   parchment: {
@@ -62,9 +64,21 @@ const HIGHLIGHT_COLORS = {
   sage: 'bg-[#4E7A5B]/25 border-b-2 border-[#3C6648]',
 };
 
+const normalizeEbook = (book) => book?.ebookUrl?.startsWith('/')
+  ? { ...book, ebookUrl: new URL(book.ebookUrl, API_BASE_URL).href }
+  : book;
+
 const Reader = () => {
   const { bookId } = useParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const requestedPage = Number(params.get('page'));
+  const requestedLocation = params.get('location');
+  const [showRecap, setShowRecap] = useState(() => params.has('recap'));
+  const [pdfPage, setPdfPage] = useState(1);
+  const readingLocation = useRef('');
+  const selectedLocation = useRef('');
+  const openingLocation = useRef('');
   const { user } = useContext(AuthContext);
   const { enqueueSnackbar } = useSnackbar();
 
@@ -72,6 +86,8 @@ const Reader = () => {
   const [loading, setLoading] = useState(true);
   const [themeKey, setThemeKey] = useState('parchment');
   const [fontSize, setFontSize] = useState(18);
+  const [fontFamily, setFontFamily] = useState('serif');
+  const [lineHeight, setLineHeight] = useState(1.8);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(12);
   const [percentage, setPercentage] = useState(8);
@@ -105,11 +121,33 @@ const Reader = () => {
         if (!mounted) return;
         const b = bookRes.data?.book;
         const prog = bookRes.data?.progress;
-        setBook(b);
-        if (prog) {
-          setCurrentPage(prog.page || 1);
-          setTotalPages(prog.totalPages || b?.pageCount || 12);
-          setPercentage(prog.percentage || 0);
+        setBook(normalizeEbook(b));
+        openingLocation.current = requestedLocation?.startsWith('epubcfi(') ? requestedLocation : prog?.cfi || '';
+        const startPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : prog?.page || 1;
+        setPdfPage(startPage);
+        const startTotal = prog?.totalPages || b?.pageCount || 1;
+        const startPct = prog?.percentage || 0;
+        setCurrentPage(startPage);
+        setTotalPages(startTotal);
+        setPercentage(startPct);
+        if (b) {
+          try {
+            localStorage.setItem(
+              'pt_last_read',
+              JSON.stringify({
+                bookId: b._id || bookId,
+                title: b.title,
+                author: b.author,
+                image: b.image,
+                isbn: b.isbn,
+                page: startPage,
+                totalPages: startTotal,
+                percentage: startPct,
+                updatedAt: Date.now(),
+              })
+            );
+            window.dispatchEvent(new CustomEvent('pt:last-read-updated'));
+          } catch { /* ignore storage errors */ }
         }
         setAnnotations(Array.isArray(annRes.data) ? annRes.data : []);
       } catch (err) {
@@ -127,9 +165,20 @@ const Reader = () => {
     return () => {
       mounted = false;
     };
-  }, [bookId]);
+  }, [bookId, enqueueSnackbar, navigate, requestedPage, requestedLocation]);
 
   // Initialize EPUBJS if book has an authorized EPUB URL
+  useLiveStream({
+    'book:updated': ({ id } = {}) => {
+      if (String(id) === String(bookId)) {
+        readerService.getBookForReading(bookId).then(({ data }) => setBook(normalizeEbook(data.book))).catch(() => {});
+      }
+    },
+    'book:deleted': ({ id } = {}) => {
+      if (String(id) === String(bookId)) navigate(`/books/details/${bookId}`, { replace: true });
+    },
+  });
+
   useEffect(() => {
     if (!book || book.ebookFormat !== 'epub' || !book.ebookUrl || !epubContainerRef.current) {
       return;
@@ -153,11 +202,14 @@ const Reader = () => {
       },
     });
 
-    rendition.display();
+    const showOpening = openingLocation.current ? rendition.display(openingLocation.current) : rendition.display();
+    showOpening.catch(() => rendition.display()).catch(() => {});
+    rendition.on('relocated', (location) => { readingLocation.current = location?.start?.cfi || ''; });
 
     rendition.on('selected', (cfiRange, contents) => {
       const text = contents?.window?.getSelection()?.toString()?.trim();
       if (text) {
+        selectedLocation.current = cfiRange || '';
         setSelectedPassage(text);
       }
     });
@@ -169,6 +221,7 @@ const Reader = () => {
         // ignore cleanup
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book?.ebookUrl, book?.ebookFormat]);
 
   // Apply theme & font changes to EPUB rendition
@@ -182,6 +235,7 @@ const Reader = () => {
         },
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeKey, fontSize]);
 
   // Auto-log reading minutes every 60 seconds
@@ -193,7 +247,8 @@ const Reader = () => {
           page: currentPage,
           totalPages,
           percentage,
-          addMinutes: 1,
+          addMinutes: document.visibilityState === 'visible' ? 1 : 0,
+          cfi: readingLocation.current,
         })
         .catch(() => {});
     }, 60000);
@@ -203,8 +258,13 @@ const Reader = () => {
   const handlePageStep = async (delta) => {
     playPageFlipSound();
     if (book?.ebookFormat === 'epub' && renditionRef.current) {
-      if (delta > 0) renditionRef.current.next();
-      else renditionRef.current.prev();
+      try {
+        if (delta > 0) await renditionRef.current.next();
+        else await renditionRef.current.prev();
+      } catch {
+        enqueueSnackbar('Could not turn the ebook page.', { variant: 'error' });
+        return;
+      }
     }
 
     const nextPage = Math.max(1, Math.min(totalPages, currentPage + delta));
@@ -212,9 +272,30 @@ const Reader = () => {
     setCurrentPage(nextPage);
     setPercentage(nextPct);
 
+    if (book) {
+      try {
+        localStorage.setItem(
+          'pt_last_read',
+          JSON.stringify({
+            bookId: book._id || bookId,
+            title: book.title,
+            author: book.author,
+            image: book.image,
+            isbn: book.isbn,
+            page: nextPage,
+            totalPages,
+            percentage: nextPct,
+            updatedAt: Date.now(),
+          })
+        );
+        window.dispatchEvent(new CustomEvent('pt:last-read-updated'));
+      } catch { /* ignore storage errors */ }
+    }
+
     try {
       await readerService.saveProgress(bookId, {
         page: nextPage,
+        cfi: readingLocation.current,
         totalPages,
         percentage: nextPct,
       });
@@ -245,6 +326,7 @@ const Reader = () => {
   const handleTextMouseUp = () => {
     const sel = window.getSelection()?.toString()?.trim();
     if (sel && sel.length > 4) {
+      selectedLocation.current = '';
       setSelectedPassage(sel);
     }
   };
@@ -257,12 +339,14 @@ const Reader = () => {
       const res = await readerService.createAnnotation(bookId, {
         page: currentPage,
         selectedText: selectedPassage.trim(),
+        cfiRange: selectedLocation.current || readingLocation.current,
         color: highlightColor,
         marginNote: marginNote.trim(),
         isPublic: isPublicNote,
       });
       setAnnotations((prev) => [res.data, ...prev]);
       setSelectedPassage('');
+      selectedLocation.current = '';
       setMarginNote('');
       playWaxSealCrack();
       enqueueSnackbar(
@@ -307,22 +391,7 @@ const Reader = () => {
     }
   };
 
-  // Build readable Sanctuary Edition paragraphs if no external EPUB/PDF URL is present
-  const fallbackExcerpt = (() => {
-    if (!book) return [];
-    const matchedKey = Object.keys(CHAPTER_EXCERPTS).find((k) =>
-      book.title?.toLowerCase().includes(CHAPTER_EXCERPTS[k].bookTitle?.toLowerCase() || k)
-    );
-    if (matchedKey && CHAPTER_EXCERPTS[matchedKey]?.textParagraphs) {
-      return CHAPTER_EXCERPTS[matchedKey].textParagraphs;
-    }
-    return [
-      book.description ||
-        `In ${book.title}, ${book.author} crafts an enduring meditation on human perception, memory, and quiet consequence.`,
-      'Select any sentence in this Sanctuary Edition with your cursor to highlight it in antique gold, deep burgundy, or sage, and inscribe your personal margin notes alongside the text.',
-      'Your reading progress, highlights, and reading minutes are synchronized with your PageTurner Reader Passport and reflected in your annual PageTurner Wrapped retrospective.',
-    ];
-  })();
+  const synopsis = book?.description?.trim();
 
   if (loading) {
     return (
@@ -338,7 +407,7 @@ const Reader = () => {
   return (
     <div className={`min-h-screen flex flex-col transition-colors duration-300 ${theme.bg} ${theme.text}`}>
       {/* Top Reader Toolbar */}
-      <header className={`sticky top-0 z-30 border-b ${theme.border} ${theme.surface} px-4 sm:px-6 py-3 flex items-center justify-between gap-3 flex-wrap shadow-2xs`}>
+      <header className={`library-reader-bar sticky top-0 z-30 border-b ${theme.border} ${theme.surface} px-4 sm:px-6 py-3 flex items-center justify-between gap-3 flex-wrap shadow-2xs`}>
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -360,6 +429,7 @@ const Reader = () => {
 
         {/* Reading Controls */}
         <div className="flex items-center gap-2 flex-wrap">
+          <button type="button" className="edition-button" onClick={() => setShowRecap(true)}>Chapter recap</button>
           {/* Font Scale */}
           <div className={`flex items-center rounded-full border ${theme.border} p-0.5 text-xs font-serif`}>
             <button
@@ -378,6 +448,35 @@ const Reader = () => {
               A+
             </button>
           </div>
+
+          {/* Font Family & Line Height Controls */}
+          <div className={`hidden sm:flex items-center rounded-full border ${theme.border} p-0.5 text-[11px]`}>
+            {[
+              { id: 'serif', label: 'Serif' },
+              { id: 'sans', label: 'Sans' },
+              { id: 'mono', label: 'Mono' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFontFamily(f.id)}
+                className={`px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                  fontFamily === f.id ? 'bg-[#812638] text-white font-semibold' : theme.muted
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setLineHeight((lh) => (lh === 1.6 ? 1.8 : lh === 1.8 ? 2.05 : 1.6))}
+            title="Cycle line spacing"
+            className={`hidden md:inline-flex px-2.5 py-1 rounded-full border ${theme.border} text-[11px] font-mono ${theme.muted} hover:text-[#812638] cursor-pointer`}
+          >
+            {lineHeight}x
+          </button>
 
           {/* Theme Switcher */}
           <div className={`flex items-center rounded-full border ${theme.border} p-0.5 text-xs`}>
@@ -454,15 +553,17 @@ const Reader = () => {
               <div ref={epubContainerRef} className="w-full h-[65vh]" />
             ) : book?.ebookFormat === 'pdf' && book?.ebookUrl ? (
               <iframe
-                src={book.ebookUrl}
+                src={`${book.ebookUrl.split('#')[0]}#page=${pdfPage}`}
                 title={book.title}
                 className="w-full h-[70vh] rounded-xl border border-[#E9DDCC]"
               />
             ) : (
               <div
                 onMouseUp={handleTextMouseUp}
-                className="max-w-2xl mx-auto w-full font-serif space-y-6 select-text"
-                style={{ fontSize: `${fontSize}px`, lineHeight: 1.8 }}
+                className={`max-w-2xl mx-auto w-full space-y-6 select-text ${
+                  fontFamily === 'sans' ? 'font-sans' : fontFamily === 'mono' ? 'font-mono' : 'font-serif'
+                }`}
+                style={{ fontSize: `${fontSize}px`, lineHeight }}
               >
                 <div className={`pb-4 border-b ${theme.border} text-center`}>
                   <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-[#B18A51] block mb-1">
@@ -471,25 +572,33 @@ const Reader = () => {
                   <h2 className="text-xl sm:text-2xl font-bold italic">{book?.title}</h2>
                 </div>
 
-                {fallbackExcerpt.map((para, idx) => (
-                  <p key={idx} className="indent-6 first-of-type:indent-0">
-                    {idx === 0 ? (
-                      <>
-                        <span className="float-left text-5xl font-serif text-[#812638] leading-none pr-3 pt-1 font-bold">
-                          {para.charAt(0)}
-                        </span>
-                        {para.slice(1)}
-                      </>
-                    ) : (
-                      para
-                    )}
-                  </p>
-                ))}
+                <p className="text-sm opacity-80">No digital edition is attached to this catalog entry. You can still track progress in your own copy.</p>
+                {synopsis && <p>{synopsis}</p>}
               </div>
             )}
 
-            {/* Pagination Footer */}
-            <div className={`mt-8 pt-4 border-t ${theme.border} flex items-center justify-between text-xs`}>
+            {/* Pagination & Interactive Scrubber Footer */}
+            <div className={`mt-8 pt-4 border-t ${theme.border} space-y-3 text-xs`}>
+              <div className="flex items-center gap-3">
+                <span className={`font-mono text-[10px] ${theme.muted}`}>Pg 1</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={Math.max(1, totalPages)}
+                  value={currentPage}
+                  onChange={(e) => {
+                    const p = Number(e.target.value);
+                    const pct = Math.round((p / Math.max(1, totalPages)) * 100);
+                    setCurrentPage(p);
+                    setPercentage(pct);
+                    readerService.saveProgress(bookId, { page: p, totalPages, percentage: pct }).catch(() => {});
+                  }}
+                  aria-label="Scrub reading progress"
+                  className="flex-1 accent-[#812638] h-1.5 rounded-lg cursor-pointer"
+                />
+                <span className={`font-mono text-[10px] ${theme.muted}`}>Pg {totalPages}</span>
+              </div>
+              <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => handlePageStep(-1)}
@@ -511,6 +620,7 @@ const Reader = () => {
                 <span>Next Page</span>
                 <PiCaretRightBold />
               </button>
+              </div>
             </div>
           </div>
         </section>
@@ -529,7 +639,7 @@ const Reader = () => {
                 <textarea
                   rows={2}
                   value={selectedPassage}
-                  onChange={(e) => setSelectedPassage(e.target.value)}
+                  onChange={(e) => { selectedLocation.current = ''; setSelectedPassage(e.target.value); }}
                   placeholder="Select text in the book or paste a passage here..."
                   className={`w-full p-2.5 rounded-xl border ${theme.border} bg-transparent text-xs font-serif italic focus:outline-none focus:border-[#812638]`}
                   required
@@ -663,6 +773,15 @@ const Reader = () => {
           </aside>
         )}
       </div>
+      {showRecap && <ReaderCheckpoint book={bookId} page={currentPage} location={readingLocation.current}
+        onClose={() => setShowRecap(false)} onJump={(page, cfi) => {
+          setCurrentPage(page);
+          setPdfPage(page);
+          setPercentage(Math.min(100, Math.round(page / Math.max(1, totalPages) * 100)));
+          if (cfi?.startsWith('epubcfi(')) renditionRef.current?.display(cfi).catch(() => {
+            enqueueSnackbar('This ebook position could not be opened.', { variant: 'error' });
+          });
+        }} />}
     </div>
   );
 };

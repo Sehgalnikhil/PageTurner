@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect } from 'react';
+import { useState, useContext } from 'react';
 import {
   PiXBold,
   PiCopyBold,
@@ -18,12 +18,11 @@ import {
 import ChangeAvatarModal from './common/ChangeAvatarModal';
 import { AuthContext } from '../context/AuthContext';
 import { ReadingListContext } from '../context/ReadingListContext';
-import { authService, bookService } from '../services/api';
+import { bookService } from '../services/api';
 import { useSnackbar } from 'notistack';
 import {
   playPaperUnwrap,
   playRevealChime,
-  playWaxSealCrack,
 } from '../utils/soundEffects';
 
 const PASSPORT_STAMPS = [
@@ -35,12 +34,10 @@ const PASSPORT_STAMPS = [
 
 const ReaderPassportModal = ({ isOpen, onClose, user }) => {
   const { enqueueSnackbar } = useSnackbar();
-  const { logout, switchToRealUser } = useContext(AuthContext);
+  const { logout } = useContext(AuthContext);
   const { readingList = [], setIsDrawerOpen } = useContext(ReadingListContext) || {};
 
   const [showChangeAvatar, setShowChangeAvatar] = useState(false);
-  const [realDbUsers, setRealDbUsers] = useState([]);
-  const [showUserSwitcher, setShowUserSwitcher] = useState(false);
   const [readingGoal, setReadingGoal] = useState(() => {
     try {
       return Number(localStorage.getItem('pageTurner_readingGoal')) || 24;
@@ -50,17 +47,6 @@ const ReaderPassportModal = ({ isOpen, onClose, user }) => {
   });
   const [isEditingGoal, setIsEditingGoal] = useState(false);
   const [tempGoal, setTempGoal] = useState(readingGoal);
-
-  useEffect(() => {
-    authService
-      .getRealUsers()
-      .then((res) => {
-        if (res.data?.length) {
-          setRealDbUsers(res.data.filter((u) => !u.username.includes('Demo')));
-        }
-      })
-      .catch((err) => console.warn('Could not load real users:', err));
-  }, []);
 
   if (!isOpen) return null;
 
@@ -109,33 +95,18 @@ const ReaderPassportModal = ({ isOpen, onClose, user }) => {
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-xl bg-[#FCFAF5] rounded-3xl border border-[#DECDB8] shadow-[0_24px_70px_rgba(40,25,15,0.25)] overflow-hidden text-[#2C1E18] my-auto flex flex-col max-h-[92vh] select-none"
+        role="dialog" aria-modal="true" aria-labelledby="passport-title"
+        className="library-dialog-panel edition-passport relative w-full max-w-xl bg-[#FCFAF5] rounded-3xl border border-[#DECDB8] shadow-[0_24px_70px_rgba(40,25,15,0.25)] overflow-hidden text-[#2C1E18] my-auto flex flex-col max-h-[92vh] select-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ============================================================
             1. COZY VINTAGE LETTERHEAD HEADER
             ============================================================ */}
-        <div className="relative px-6 sm:px-7 pt-5 pb-4 bg-gradient-to-b from-[#FAF4EA] to-[#FCFAF5] border-b border-[#EFE5D5] flex items-center justify-between flex-shrink-0">
+        <div className="edition-passport-header relative px-6 sm:px-7 pt-5 pb-4 border-b border-[#EFE5D5] flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-3">
-            {/* Cute Wax Stamp Badge */}
-            <div className="w-10 h-10 rounded-full bg-[#8D263B] text-white flex items-center justify-center shadow-xs flex-shrink-0 border-2 border-[#FAF4EA] ring-1 ring-[#C59B63]/50">
-              <span className="font-serif text-lg leading-none">❦</span>
-            </div>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-[#2A1E17]">
-                  Reader&rsquo;s Passport
-                </h3>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#8D263B]/10 text-[#8D263B] text-[10px] font-sans font-medium">
-                  <PiHeartFill className="text-[10px] text-[#8D263B]" />
-                  <span>Sanctuary Edition</span>
-                </span>
-              </div>
-              <p className="font-serif text-xs text-[#7A6C60] italic mt-0.5">
-                Your personal library keepsake &amp; reading journey
-              </p>
-            </div>
+            <h3 id="passport-title" className="font-serif text-2xl sm:text-3xl">
+              Reader&rsquo;s Passport
+            </h3>
           </div>
 
           {/* Sweet Rounded Close Button */}
@@ -208,45 +179,6 @@ const ReaderPassportModal = ({ isOpen, onClose, user }) => {
                       <h4 className="font-serif font-bold text-xl text-[#2A1E17] leading-tight truncate">
                         {activeUser.username}
                       </h4>
-                      {realDbUsers.length > 0 && (
-                        <div className="relative inline-block">
-                          <button
-                            type="button"
-                            onClick={() => setShowUserSwitcher(!showUserSwitcher)}
-                            className="text-[10px] font-sans px-2 py-0.5 rounded-full bg-[#F3ECE0] hover:bg-[#EAE0D0] text-[#8D263B] border border-[#DFCBB5] font-medium cursor-pointer shadow-2xs"
-                            title="Switch reader profile"
-                          >
-                            Switch ▾
-                          </button>
-                          {showUserSwitcher && (
-                            <div className="absolute left-0 top-full mt-1 w-48 bg-[#FFFDF9] rounded-xl shadow-lg border border-[#DFCBB5] py-1 z-50 text-xs text-left animate-fade-in">
-                              <div className="px-3 py-1 text-[10px] font-sans text-[#7A6C60] border-b border-[#F0E9DE]">
-                                Switch Profile:
-                              </div>
-                              <div className="max-h-40 overflow-y-auto">
-                                {realDbUsers.map((u) => (
-                                  <button
-                                    key={u._id}
-                                    type="button"
-                                    onClick={async () => {
-                                      playWaxSealCrack();
-                                      if (switchToRealUser) await switchToRealUser(u.email);
-                                      setShowUserSwitcher(false);
-                                      enqueueSnackbar(`Switched to ${u.username}! 🌸`, { variant: 'success' });
-                                    }}
-                                    className={`w-full text-left px-3 py-1.5 hover:bg-[#FAF4EA] text-[#2A1E17] flex items-center justify-between cursor-pointer ${
-                                      activeUser.email === u.email ? 'bg-[#FAF4EA] font-semibold text-[#8D263B]' : ''
-                                    }`}
-                                  >
-                                    <span className="truncate">{u.username}</span>
-                                    <span className="text-[9px] text-[#7A6C60]">{u.role}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
 
                     <p className="font-sans text-xs text-[#8D263B] font-medium mt-0.5">

@@ -1,0 +1,165 @@
+:root {
+  --edition-surface: color-mix(in srgb, var(--library-white) 91%, transparent);
+  --edition-deep: #173b32;
+  --edition-bright: #e1f4e8;
+}
+
+.edition-container { width: min(1200px, calc(100% - clamp(28px, 7vw, 100px))); margin-inline: auto; padding-block: clamp(18px, 4vw, 48px) 64px; }
+.edition-panel { background: var(--edition-surface); border: 1px solid var(--glass-edge); border-radius: 16px; box-shadow: var(--glass-shadow); }
+.edition-button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 42px; padding: 8px 13px;
+  background: var(--library-white); color: var(--library-ink); border: 1px solid var(--library-line);
+  border-radius: 9px; font-size: 14px; font-weight: 650; cursor: pointer; transition: background 160ms, border-color 160ms;
+}
+.edition-button:hover, .edition-button[aria-pressed="true"] { background: var(--glass-hover); border-color: #719786; }
+.edition-button:disabled { opacity: .55; cursor: default; }
+.edition-primary, .edition-primary:hover { color: #fff; background: var(--edition-deep); border-color: var(--edition-deep); }
+.edition-primary:hover { background: #285447; }
+.edition-note { color: var(--library-muted); font-size: 14px; margin-block: 8px 14px; }
+.membership-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .68fr); align-items: center; gap: clamp(16px, 4vw, 50px);
+  background: radial-gradient(ellipse at 88% 30%, #3c6b59, transparent 66%), #142e27;
+  color: #f8fcf8; padding: clamp(23px, 5vw, 60px); border-radius: 20px; overflow: hidden; box-shadow: var(--glass-shadow);
+}
+.membership-hero h1 { font-size: clamp(42px, 8vw, 91px); line-height: .97; }
+.membership-hero p { color: #d9ebe0; font-size: clamp(15px, 2vw, 18px); max-width: 52ch; margin-block: 16px 25px; }
+.membership-links, .membership-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.membership-links .edition-primary { background: #dbf0e0; color: #173b32; border-color: transparent; }
+.membership-links .edition-button:not(.edition-primary) { background: #fff1; color: #fff; border-color: #fff7; }
+.membership-covers { align-self: stretch; display: grid; align-items: center; min-height: 220px; }
+.membership-covers .library-cover-stack { width: 100%; }
+.membership-section { margin-top: clamp(23px, 5vw, 56px); scroll-margin-top: 92px; }
+.membership-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 15px; }
+.membership-section h2 { font-size: clamp(25px, 4vw, 37px); font-weight: 520; line-height: 1.15; }
+.membership-controls label { display: flex; gap: 7px; align-items: center; color: var(--library-muted); font-size: 13px; }
+.membership-controls select, .edition-segments {
+  padding: 4px; border: 1px solid var(--library-line); border-radius: 9px;
+  background: var(--library-white); color: var(--library-ink); min-height: 40px;
+}
+.edition-segments { display: flex; }
+.edition-segments button { padding: 4px 11px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.edition-segments button[aria-pressed="true"] { color: #fff; background: var(--edition-deep); font-weight: 650; }
+.membership-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.membership-plan { padding: clamp(17px, 2.5vw, 27px); display: flex; flex-direction: column; min-width: 0; }
+.membership-plan[data-featured="true"] { border-color: #719786; background: color-mix(in srgb, var(--library-white) 73%, var(--glass-hover)); }
+.membership-plan-mark { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 13px; }
+.membership-plan-mark svg { box-sizing: content-box; padding: 9px; font-size: 19px; background: var(--glass-hover); border: 1px solid var(--library-line); border-radius: 10px; }
+.membership-plan-mark span { font-size: 12px; font-weight: 700; background: var(--glass-hover); padding: 5px 8px; border-radius: 5px; }
+.membership-plan h3 { font-size: clamp(22px, 2.8vw, 34px); line-height: 1.12; }
+.membership-plan p { font-size: 14px; color: var(--library-muted); margin-top: 5px; }
+.membership-price { margin-top: 16px; }
+.membership-price strong { font-size: clamp(27px, 3.5vw, 42px); letter-spacing: -.055em; }
+.membership-price span { color: var(--library-muted); font-size: 13px; }
+.membership-plan ul { display: grid; align-content: start; gap: 8px; margin-block: 17px 20px; flex: 1; }
+.membership-plan li { display: flex; gap: 8px; font-size: 14px; }
+.membership-plan li svg { flex: none; margin-top: 4px; }
+.membership-verified { display: flex; align-items: center; gap: 7px; margin-top: 13px; color: var(--library-muted); font-size: 13px; }
+.membership-detail { padding: clamp(16px, 3.5vw, 31px); }
+.membership-detail h3 { margin-block: 15px 7px; font-size: 20px; }
+.membership-account { display: flex; flex-wrap: wrap; gap: 9px; }
+.membership-account div { flex: 1 0 135px; border: 1px solid var(--library-line); border-radius: 9px; background: var(--glass-hover); padding: 10px; }
+.membership-account dt { font-size: 13px; color: var(--library-muted); }
+.membership-account dd { font-weight: 650; text-transform: capitalize; }
+.membership-table { overflow-x: auto; margin-top: 10px; }
+.membership-table table { border-collapse: collapse; width: 100%; font-size: 14px; text-align: left; }
+.membership-table :is(th, td) { padding: 10px; border-bottom: 1px solid var(--library-line); min-width: 100px; }
+.membership-table thead { background: var(--glass-hover); }
+.membership-table tbody th { min-width: 150px; font-weight: 600; }
+.edition-faq { border-bottom: 1px solid var(--library-line); padding: 11px 0; }
+.edition-faq summary { cursor: pointer; font-size: 15px; font-weight: 650; }
+.edition-faq p { color: var(--library-muted); margin: 7px 0 0 16px; font-size: 14px; max-width: 72ch; }
+
+.collections-dialog {
+  margin: auto; padding: 0; width: min(calc(100% - 24px), 1040px); max-height: min(92dvh, 850px);
+  background: var(--library-white); color: var(--library-ink); border: 1px solid var(--glass-edge);
+  border-radius: 18px; box-shadow: 0 24px 70px #0b242571; overflow: auto;
+}
+.collections-dialog::backdrop { background: #122b279e; backdrop-filter: blur(9px); }
+.collections-header, .collections-footer, .collections-label {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+}
+.collections-header, .collections-footer {
+  background: var(--library-white); padding: 11px clamp(12px, 2.9vw, 24px); position: sticky; z-index: 1;
+}
+.collections-header { top: 0; border-bottom: 1px solid var(--library-line); }
+.collections-footer { bottom: 0; border-top: 1px solid var(--library-line); }
+.collections-header h2 { font: 500 clamp(25px, 3vw, 37px) / 1.15 var(--library-serif); letter-spacing: -.035em; }
+.collections-footer a { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
+.collections-layout { display: grid; grid-template-columns: minmax(176px, .27fr) minmax(0, 1fr); }
+.collections-nav { padding: 10px; display: flex; flex-direction: column; gap: 5px; min-width: 0; background: var(--edition-surface); border-right: 1px solid var(--library-line); }
+.collections-nav button {
+  display: flex; gap: 9px; align-items: center; text-align: left; padding: 5px; min-height: 49px;
+  border-radius: 9px; border: 1px solid transparent; font-size: 14px; font-weight: 650; cursor: pointer;
+}
+.collections-nav button[aria-pressed="true"], .collections-nav button:hover { background: var(--glass-hover); border-color: var(--library-line); }
+.collections-nav img { width: 44px; height: 35px; object-fit: cover; border-radius: 5px; background: var(--library-mat); }
+.collections-content { padding: clamp(12px, 2vw, 22px); min-width: 0; }
+.collections-hero { background-color: #14241e; background-size: cover; background-position: center; padding: clamp(16px, 4vw, 37px); color: #fff; border-radius: 13px; }
+.collections-hero h3 { font: 500 clamp(28px, 5vw, 53px) / 1 var(--library-serif); letter-spacing: -.035em; }
+.collections-hero p { margin: 9px 0 13px; color: #f0f6f2; font-size: 14px; }
+.collections-audio { display: inline-flex; align-items: center; gap: 7px; text-align: left; cursor: pointer; border: 1px solid #fff9; border-radius: 7px; background: #172d25b5; color: #fff; padding: 8px 11px; font-size: 13px; }
+.collections-audio svg { flex: none; }
+.collections-label { margin-block: 14px 8px; }
+.collections-label h4 { font-size: 16px; font-weight: 700; }
+.collections-label span { color: var(--library-muted); font-size: 13px; }
+.collections-books { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.collections-book { display: flex; align-items: center; gap: 3px; border: 1px solid var(--library-line); border-radius: 9px; padding: 6px; min-width: 0; }
+.collections-book:hover { background: var(--glass-hover); }
+.collections-book a { display: flex; align-items: center; flex: 1; min-width: 0; gap: 8px; }
+.collections-book img { background: var(--library-mat); flex: none; width: 33px; height: 48px; object-fit: cover; border-radius: 3px; }
+.collections-book h5 { line-height: 1.16; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.collections-book p { color: var(--library-muted); font-size: 12px; }
+.collections-book a > svg { display: none; }
+.collections-book .edition-button, .collections-header .edition-button { flex: none; width: 34px; min-height: 34px; padding: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .collections-dialog[open], .membership-hero { animation: library-enter 230ms var(--motion-ease) backwards; }
+}
+@media (max-width: 760px) {
+  .membership-hero { grid-template-columns: minmax(0, 1fr); }
+  .membership-covers { display: none; }
+  .membership-plans { grid-template-columns: minmax(0, 1fr); }
+  .collections-layout { grid-template-columns: minmax(0, 1fr); }
+  .collections-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--library-line); }
+  .collections-nav button { flex: none; white-space: nowrap; padding-inline: 8px; }
+  .collections-nav img { width: 27px; height: 28px; }
+}
+@media (max-width: 480px) {
+  .collections-books { grid-template-columns: minmax(0, 1fr); }
+  .collections-footer .edition-button { font-size: 12px; min-height: 37px; }
+  .site-nav .site-nav-add-book { display: none; }
+}
+.site-mobile-link { display: flex; align-items: center; gap: 10px; color: var(--library-ink); padding: 9px 15px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.site-mobile-link:hover, .site-mobile-link[aria-current="page"] { background: var(--glass-hover); }
+@media (min-width: 640px) { .site-mobile-link.sm\:hidden { display: none; } }
+
+.library-route .edition-form-card {
+  padding: clamp(17px, 5vw, 43px); background: var(--edition-surface) !important;
+  border-color: var(--glass-edge); border-radius: 16px; box-shadow: var(--glass-shadow);
+}
+.library-form-page .edition-form-card form :is(input:not([type="file"]), textarea, select) {
+  background: var(--library-white); color: var(--library-ink); border: 1px solid var(--library-line);
+  min-height: 44px; font-size: 14px; border-radius: 8px;
+}
+.library-form-page .edition-form-card form label { color: var(--library-ink); font-size: 14px; }
+.edition-profile-header, .wrapped-story {
+  background: radial-gradient(ellipse at 80% 0%, var(--glass-hover), transparent 68%), var(--edition-surface);
+}
+.edition-profile-header h1 { font-size: clamp(26px, 4.5vw, 45px); line-height: 1.08; overflow-wrap: anywhere; }
+.edition-profile-avatar {
+  display: grid; place-items: center; width: clamp(56px, 9vw, 90px); aspect-ratio: 1; flex: none;
+  object-fit: cover; background: var(--edition-deep); color: var(--edition-bright); border-radius: 13px; font-size: 29px;
+}
+.wrapped-story h1 { font-size: clamp(33px, 7vw, 62px); }
+.wrapped-story [aria-current="step"] { background: #508b73; }
+.wrapped-page main > div:first-child { flex-wrap: wrap; gap: 10px; }
+
+.library-drawer-header [aria-label="Reading shelf status filters"] button[aria-pressed="true"] {
+  background: var(--edition-deep); border-color: var(--edition-deep);
+}
+.edition-passport-header { color: var(--library-ink); background: linear-gradient(120deg, var(--library-white), var(--canvas-light)); border-color: var(--library-line); }
+.library-collection-grid button img { aspect-ratio: 1; }
+@media (max-width: 500px) {
+  .library-drawer-header [aria-label="Reading shelf status filters"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.edition-search-header { background: var(--library-white); border-color: var(--library-line); }
+.edition-search input { min-width: 0; }

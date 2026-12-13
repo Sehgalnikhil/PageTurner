@@ -125,6 +125,12 @@ npm run dev
 
 ---
 
+### Live reading rooms
+
+Members of a reading room can open **Live room** and join a call of up to six readers. Microphones and cameras start off. The copied invite points to the reading room, where readers can sign in and join before entering the call.
+
+Local development uses `localhost`. Serve the site over HTTPS for camera and microphone access on other devices. Set `LIVE_ROOM_ICE_SERVERS` on the backend to a JSON array of WebRTC ICE servers, including a TURN relay for readers whose networks block direct connections. Use appropriate relay credentials for your deployment. Backend instances share live-room presence and signaling through MongoDB. Point all instances serving the same site at the same database.
+
 ## 🔌 API Reference
 
 | Method | Endpoint | Access | Description |

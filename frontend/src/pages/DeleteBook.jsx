@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import BackButton from '../components/BackButton';
 import Spinner from '../components/Spinner';
 import Navbar from '../components/Navbar';
@@ -48,10 +48,10 @@ const DeleteBook = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-transparent text-[#302A27]">
+    <div className="library-route min-h-screen flex flex-col bg-transparent text-[var(--library-ink)]">
       <Navbar />
 
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 sm:px-6 py-12 relative z-10 flex flex-col justify-center">
+      <main className="library-form-page flex-1 max-w-xl w-full mx-auto px-4 sm:px-6 py-12 relative z-10 flex flex-col justify-center">
         <div className="mb-6">
           <BackButton destination={`/books/details/${id}`} label="Cancel & Return" />
         </div>
@@ -61,21 +61,21 @@ const DeleteBook = () => {
             <Spinner />
           </div>
         ) : (
-          <div className="editorial-sheet p-8 sm:p-10 bg-white border border-[#E8DED1] shadow-paper-hover">
+          <div className="edition-panel edition-form-card border border-[var(--library-line)] shadow-paper-hover">
             <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 border border-red-200 flex items-center justify-center mx-auto mb-4">
               <PiWarningBold className="text-2xl" />
             </div>
 
-            <h1 className="font-serif text-2xl font-bold text-[#302A27] text-center mb-2">
+            <h1 className="font-serif text-2xl font-bold text-[var(--library-ink)] text-center mb-2">
               Confirm Archival Removal
             </h1>
 
-            <p className="text-xs text-[#81766D] text-center max-w-sm mx-auto mb-6 leading-relaxed">
+            <p className="text-xs text-[var(--library-muted)] text-center max-w-sm mx-auto mb-6 leading-relaxed">
               Are you certain you wish to delete this book record? This will permanently remove its catalog entry, reader ratings, and associated reviews.
             </p>
 
             {book && (
-              <div className="p-4 rounded-xl bg-[#F7F3EC] border border-[#E8DED1] mb-6 flex items-center gap-3">
+              <div className="p-4 rounded-xl bg-[var(--library-mat)] border border-[var(--library-line)] mb-6 flex items-center gap-3">
                 <div className="w-12 h-16 rounded overflow-hidden bg-stone-200 flex-shrink-0">
                   {book.image ? (
                     <img
@@ -90,20 +90,20 @@ const DeleteBook = () => {
                   )}
                 </div>
                 <div>
-                  <h3 className="font-serif text-sm font-bold text-[#302A27] leading-snug">
+                  <h3 className="font-serif text-sm font-bold text-[var(--library-ink)] leading-snug">
                     {book.title}
                   </h3>
-                  <p className="text-xs text-[#81766D]">by {book.author}</p>
+                  <p className="text-xs text-[var(--library-muted)]">by {book.author}</p>
                   <span className="text-[11px] font-mono text-stone-400">Published {book.publishYear}</span>
                 </div>
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E8DED1]">
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--library-line)]">
               <button
                 type="button"
                 onClick={() => navigate(`/books/details/${id}`)}
-                className="px-4 py-2 rounded-full btn-paper text-xs"
+                className="px-4 py-2 rounded-full edition-button"
               >
                 Keep Book
               </button>

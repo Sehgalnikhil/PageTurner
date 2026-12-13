@@ -22,7 +22,14 @@ export default defineConfig({
   },
   server: {
     warmup: {
-      clientFiles: ['./src/main.jsx', './src/App.jsx', './src/pages/Home.jsx'],
+      clientFiles: [
+        './src/main.jsx',
+        './src/App.jsx',
+        './src/pages/Home.jsx',
+        './src/pages/BookDna.jsx',
+        './src/pages/Community.jsx',
+        './src/pages/ShowBook.jsx',
+      ],
     },
   },
 });

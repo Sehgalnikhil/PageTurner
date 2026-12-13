@@ -9,8 +9,25 @@ import { sendWelcomeEmail } from '../services/emailService.js';
 import { seed20Books } from '../utils/seed20Books.js';
 import { NODE_ENV } from '../config.js';
 import { auditEmitter } from '../utils/eventBus.js';
+import { invalidateCacheByUrl } from '../middleware/fastCache.js';
+
+import { Activity } from '../models/activityModel.js';
+import { CommunityPost } from '../models/communityPostModel.js';
+import { DispatchSubscriber } from '../models/dispatchSubscriberModel.js';
+import { Marginalia } from '../models/marginaliaModel.js';
+import { Parlour } from '../models/parlourModel.js';
+import { ReadingList } from '../models/readingListModel.js';
+import { SocraticDebate } from '../models/socraticDebateModel.js';
+import { StudioRecord } from '../models/studioRecordModel.js';
+import { Transaction } from '../models/transactionModel.js';
+import { SiteSettings, readSiteSettings } from '../models/siteSettingsModel.js';
 
 const router = express.Router();
+
+function broadcastChange(event, payload) {
+  invalidateCacheByUrl('/admin');
+  auditEmitter.broadcast(event, payload);
+}
 
 // Helper to record audit events
 const logAuditEvent = async ({ action, details, req, category = 'system' }) => {
@@ -24,8 +41,60 @@ const logAuditEvent = async ({ action, details, req, category = 'system' }) => {
     });
   } catch (err) {
     console.error('Failed to write audit log:', err.message);
+  } finally {
+    broadcastChange('admin:changed', { category });
   }
 };
+
+const isId = (value) => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
+const literal = (value) => String(value || '').slice(0, 120).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const adminPageSize = 25;
+const pageNumber = (value) => Math.max(1, Math.min(1000000, Number.parseInt(value, 10) || 1));
+const pageCount = (count) => Math.max(1, Math.ceil(count / adminPageSize));
+const summaryFields = 'username email avatar bio readingGoal sanctuaryXp sanctuaryLevel badges role plan adminPlanOverride suspendedAt createdAt';
+const textField = (value, length) => typeof value === 'string' ? value.trim().slice(0, length) : '';
+
+function approvedUrl(value, allowLocal = false) {
+  if (!value) return true;
+  if (allowLocal && /^\/(uploads|images)\/[a-z\d._%/-]+$/i.test(value)) return !value.split('/').includes('..');
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function parseBookData(body) {
+  const values = {};
+  const sizes = { title: 250, author: 180, category: 100, isbn: 40, language: 50, description: 10000, image: 2000, ebookUrl: 2000 };
+  for (const [field, limit] of Object.entries(sizes)) {
+    if (Object.hasOwn(body, field)) values[field] = textField(body[field], limit);
+  }
+  for (const field of ['publishYear', 'pageCount']) {
+    if (!Object.hasOwn(body, field)) continue;
+    const number = Number(body[field]);
+    if (!Number.isInteger(number) || (field === 'pageCount' && number < 0) ||
+      (field === 'publishYear' && (!body[field] || number > new Date().getFullYear() + 20))) return null;
+    values[field] = number;
+  }
+  if (['title', 'author'].some((field) => Object.hasOwn(values, field) && !values[field])) return null;
+  if (!approvedUrl(values.image, true) || !approvedUrl(values.ebookUrl, true)) return null;
+  if (Object.hasOwn(body, 'isFeatured')) {
+    if (typeof body.isFeatured !== 'boolean') return null;
+    values.isFeatured = body.isFeatured;
+  }
+  if (Object.hasOwn(body, 'ebookFormat')) {
+    if (!['none', 'epub', 'pdf', 'excerpt'].includes(body.ebookFormat)) return null;
+    values.ebookFormat = body.ebookFormat;
+  }
+  if (Object.hasOwn(body, 'licenseType')) {
+    if (!['public-domain', 'licensed', 'user-uploaded'].includes(body.licenseType)) return null;
+    values.licenseType = body.licenseType;
+  }
+  if (Object.hasOwn(values, 'image')) values.imagePublicId = '';
+  return values;
+}
 
 // ==========================================
 // PUBLIC ENDPOINTS (No Auth Required)
@@ -38,7 +107,7 @@ router.get('/announcement/public', async (req, res, next) => {
   try {
     let announcement = await Announcement.findOne().sort({ updatedAt: -1 });
     if (!announcement) {
-      announcement = await Announcement.create({
+      announcement = new Announcement({
         text: 'Welcome to PageTurner — A Digital Sanctuary for Book Lovers & Curators.',
         subtext: 'Explore classical philosophy, gothic fiction, and fine bindings.',
         badge: 'Curator Dispatch',
@@ -199,18 +268,22 @@ router.get('/announcement', async (req, res, next) => {
 // @access  Private / Admin
 router.put('/announcement', async (req, res, next) => {
   try {
-    const { text, subtext, badge, active, tone, link } = req.body;
+    const { text, subtext, badge, active, tone, link } = req.body || {};
+    if ((active && !textField(text, 250)) || (link && !approvedUrl(link) && !/^\/[a-z0-9]/i.test(link)) ||
+      (tone && !['burgundy', 'amber', 'midnight'].includes(tone))) {
+      return res.status(400).json({ message: 'Check the announcement text, tone, and link.' });
+    }
     let announcement = await Announcement.findOne().sort({ updatedAt: -1 });
     if (!announcement) {
       announcement = new Announcement();
     }
 
-    if (text !== undefined) announcement.text = text;
-    if (subtext !== undefined) announcement.subtext = subtext;
-    if (badge !== undefined) announcement.badge = badge;
+    if (text !== undefined) announcement.text = textField(text, 250);
+    if (subtext !== undefined) announcement.subtext = textField(subtext, 350);
+    if (badge !== undefined) announcement.badge = textField(badge, 70);
     if (active !== undefined) announcement.active = active;
     if (tone !== undefined) announcement.tone = tone;
-    if (link !== undefined) announcement.link = link;
+    if (link !== undefined) announcement.link = textField(link, 1400);
     announcement.updatedBy = req.user.username;
 
     await announcement.save();
@@ -242,6 +315,7 @@ router.put('/books/:id/toggle-feature', async (req, res, next) => {
 
     book.isFeatured = !book.isFeatured;
     await book.save();
+    broadcastChange('book:updated', { id: book.id });
 
     await logAuditEvent({
       action: book.isFeatured ? 'BOOK_SPOTLIGHT_PINNED' : 'BOOK_SPOTLIGHT_UNPINNED',
@@ -266,23 +340,13 @@ router.put('/books/:id/toggle-feature', async (req, res, next) => {
 // @access  Private / Admin
 router.put('/books/:id/quick-edit', async (req, res, next) => {
   try {
-    const { title, author, publishYear, category, description, isbn, pageCount, image, isFeatured } = req.body;
-    const book = await Book.findById(req.params.id);
-    if (!book) {
-      return res.status(404).json({ message: 'Volume not found in catalog' });
+    const update = parseBookData(req.body || {});
+    if (!isId(req.params.id) || !update || !Object.keys(update).length) {
+      return res.status(400).json({ message: 'Check the book metadata and asset URLs.' });
     }
-
-    if (title) book.title = title.trim();
-    if (author) book.author = author.trim();
-    if (publishYear) book.publishYear = Number(publishYear);
-    if (category) book.category = category.trim();
-    if (description !== undefined) book.description = description;
-    if (isbn !== undefined) book.isbn = isbn.trim();
-    if (pageCount !== undefined) book.pageCount = Number(pageCount) || 0;
-    if (image !== undefined) book.image = image;
-    if (isFeatured !== undefined) book.isFeatured = Boolean(isFeatured);
-
-    await book.save();
+    const book = await Book.findByIdAndUpdate(req.params.id, { $set: update }, { new: true, runValidators: true });
+    if (!book) return res.status(404).json({ message: 'Book not found.' });
+    broadcastChange('book:updated', { id: book.id });
 
     await logAuditEvent({
       action: 'BOOK_QUICK_EDITED',
@@ -307,11 +371,12 @@ router.put('/books/:id/quick-edit', async (req, res, next) => {
 router.post('/books/bulk-delete', async (req, res, next) => {
   try {
     const { ids } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(isId)) {
       return res.status(400).json({ message: 'Please provide an array of book IDs to delete.' });
     }
 
     const result = await Book.deleteMany({ _id: { $in: ids } });
+    for (const id of new Set(ids)) broadcastChange('book:deleted', { id });
 
     await logAuditEvent({
       action: 'BULK_BOOKS_DELETED',
@@ -336,14 +401,16 @@ router.post('/books/bulk-delete', async (req, res, next) => {
 router.post('/books/bulk-category', async (req, res, next) => {
   try {
     const { ids, category } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0 || !category) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(isId) || !textField(category, 100)) {
       return res.status(400).json({ message: 'Please provide book IDs and a valid category name.' });
     }
 
     const result = await Book.updateMany(
       { _id: { $in: ids } },
-      { $set: { category: category.trim() } }
+      { $set: { category: textField(category, 100) } }
     );
+
+    for (const id of new Set(ids)) broadcastChange('book:updated', { id });
 
     await logAuditEvent({
       action: 'BULK_CATEGORY_UPDATED',
@@ -372,8 +439,8 @@ router.get('/users', async (req, res, next) => {
     const query = {};
     if (search) {
       query.$or = [
-        { username: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
+        { username: { $regex: literal(search), $options: 'i' } },
+        { email: { $regex: literal(search), $options: 'i' } },
       ];
     }
     if (role && (role === 'admin' || role === 'user')) {
@@ -381,7 +448,7 @@ router.get('/users', async (req, res, next) => {
     }
 
     const users = await User.find(query)
-      .select('-password -resetPasswordToken -resetPasswordExpires')
+      .select(summaryFields)
       .sort({ createdAt: -1 });
 
     return res.status(200).json({
@@ -416,6 +483,7 @@ router.put('/users/:id/role', async (req, res, next) => {
 
     user.role = role;
     await user.save();
+    broadcastChange('account:refresh');
 
     await logAuditEvent({
       action: 'USER_ROLE_CHANGED',
@@ -455,6 +523,7 @@ router.delete('/users/:id', async (req, res, next) => {
     }
 
     await User.findByIdAndDelete(req.params.id);
+    broadcastChange('account:refresh');
 
     await logAuditEvent({
       action: 'USER_ACCOUNT_DELETED',
@@ -546,6 +615,8 @@ router.delete('/reviews/:bookId/:reviewId', async (req, res, next) => {
 
     await book.save();
 
+    broadcastChange('review:deleted', { bookId });
+
     await logAuditEvent({
       action: 'REVIEW_MODERATED',
       details: `Removed review by "${removedReview.username}" on "${book.title}"`,
@@ -569,7 +640,7 @@ router.delete('/reviews/:bookId/:reviewId', async (req, res, next) => {
 router.post('/reviews/bulk-delete', async (req, res, next) => {
   try {
     const { items } = req.body; // array of { bookId, reviewId }
-    if (!Array.isArray(items) || items.length === 0) {
+    if (!Array.isArray(items) || !items.length || items.length > 100 || !items.every((item) => isId(item?.bookId) && isId(item?.reviewId))) {
       return res.status(400).json({ message: 'Please provide review items to delete.' });
     }
 
@@ -594,6 +665,7 @@ router.post('/reviews/bulk-delete', async (req, res, next) => {
           book.averageRating = 0;
         }
         await book.save();
+        broadcastChange('review:deleted', { bookId });
       }
     }
 
@@ -619,8 +691,18 @@ router.post('/reviews/bulk-delete', async (req, res, next) => {
 // @access  Private / Admin
 router.get('/audit-logs', async (req, res, next) => {
   try {
-    const logs = await AuditLog.find({}).sort({ createdAt: -1 }).limit(100);
-    return res.status(200).json({ success: true, count: logs.length, logs });
+    const page = pageNumber(req.query.page);
+    const filter = {};
+    if (req.query.search) {
+      const match = { $regex: literal(req.query.search), $options: 'i' };
+      filter.$or = [{ action: match }, { details: match }, { adminUsername: match }];
+    }
+    const [logs, count] = await Promise.all([
+      AuditLog.find(filter).sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * adminPageSize).limit(adminPageSize).lean(),
+      AuditLog.countDocuments(filter),
+    ]);
+    return res.json({ success: true, count, logs, pages: pageCount(count) });
   } catch (error) {
     next(error);
   }
@@ -632,7 +714,7 @@ router.get('/audit-logs', async (req, res, next) => {
 router.get('/backup/json', async (req, res, next) => {
   try {
     const books = await Book.find({}).lean();
-    const users = await User.find({}).select('-password -resetPasswordToken -resetPasswordExpires').lean();
+    const users = await User.find({}).select(summaryFields).lean();
     const announcement = await Announcement.findOne().sort({ updatedAt: -1 }).lean();
 
     const snapshot = {
@@ -698,7 +780,13 @@ router.post('/users/:id/welcome-email', async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    if (!(process.env.EMAIL_USER && process.env.EMAIL_PASS)) {
+      return res.status(503).json({ message: 'Live email delivery is not configured.' });
+    }
     const emailSent = await sendWelcomeEmail(user.email, user.username);
+    if (!emailSent?.success || emailSent.previewUrl) {
+      return res.status(502).json({ message: 'The email service did not confirm delivery.' });
+    }
 
     await logAuditEvent({
       action: 'WELCOME_EMAIL_DISPATCHED',
@@ -709,10 +797,213 @@ router.post('/users/:id/welcome-email', async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: emailSent
-        ? `Welcome passport dispatched to ${user.email}!`
-        : `Email queued for ${user.email} (preview available in browser).`,
+      message: 'The mail server accepted the welcome email.',
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/books', async (req, res, next) => {
+  try {
+    const fields = parseBookData(req.body || {});
+    if (!fields?.title || !fields.author || !Number.isInteger(fields.publishYear)) {
+      return res.status(400).json({ message: 'Title, author and a valid publication year are required.' });
+    }
+    const book = await Book.create({ ...fields, createdBy: req.user._id });
+    broadcastChange('book:created', { id: book.id });
+    await logAuditEvent({ action: 'BOOK_CREATED', details: book.title, req, category: 'books' });
+    res.status(201).json({ book });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/users/:id', async (req, res, next) => {
+  try {
+    const id = req.params.id;
+    if (!isId(id)) return res.sendStatus(404);
+    const { role, suspended, revokeSessions, adminPlanOverride, bio, readingGoal, sanctuaryXp, badges } = req.body || {};
+    if ((role !== undefined && !['admin', 'user'].includes(role)) ||
+      (adminPlanOverride !== undefined && ![null, 'free', 'patron', 'curator'].includes(adminPlanOverride)) ||
+      (readingGoal !== undefined && (!Number.isInteger(readingGoal) || readingGoal < 1 || readingGoal > 10000)) ||
+      (sanctuaryXp !== undefined && (!Number.isSafeInteger(sanctuaryXp) || sanctuaryXp < 0 || sanctuaryXp > 10000000)) ||
+      (suspended !== undefined && typeof suspended !== 'boolean') ||
+      (bio !== undefined && typeof bio !== 'string') ||
+      (badges !== undefined && (!Array.isArray(badges) || badges.length > 30 || badges.some((badge) => typeof badge !== 'string')))) {
+      return res.status(400).json({ message: 'Check the account settings.' });
+    }
+    if (id.toLowerCase() === String(req.user._id) && (role === 'user' || suspended || revokeSessions)) {
+      return res.status(400).json({ message: 'You cannot revoke your own administrator access.' });
+    }
+    const update = {};
+    if (role !== undefined) update.role = role;
+    if (suspended !== undefined) update.suspendedAt = suspended ? new Date() : null;
+    if (revokeSessions === true || suspended === true) update.sessionsRevokedAt = new Date();
+    if (adminPlanOverride !== undefined) update.adminPlanOverride = adminPlanOverride;
+    if (bio !== undefined) update.bio = textField(bio, 1000);
+    if (readingGoal !== undefined) update.readingGoal = readingGoal;
+    if (badges !== undefined) update.badges = [...new Set(badges.map((badge) => textField(badge, 55)).filter(Boolean))];
+    if (sanctuaryXp !== undefined) {
+      update.sanctuaryXp = sanctuaryXp;
+      update.sanctuaryLevel = Math.floor(sanctuaryXp / 300) + 1;
+    }
+    if (!Object.keys(update).length) return res.status(400).json({ message: 'No account changes supplied.' });
+    const user = await User.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true }).select(summaryFields);
+    if (!user) return res.status(404).json({ message: 'Account not found.' });
+    broadcastChange('account:refresh');
+    await logAuditEvent({ action: 'ACCOUNT_UPDATED', details: `${user.username}: ${Object.keys(update).join(', ')}`, req, category: 'users' });
+    res.json({ user });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const moderationKinds = new Map([
+  ['posts', { model: CommunityPost, projection: 'content author parlourTitle parlourSlug commentsList createdAt', title: 'content', event: 'post:deleted' }],
+  ['marginalia', { model: Marginalia, projection: 'annotation quote author bookTitle createdAt', title: 'annotation', event: 'marginalia:reacted' }],
+  ['rooms', { model: Parlour, projection: 'title desc slug category currentBook currentBookAuthor prompt meetingTime curator members archivedAt createdAt', title: 'title', event: 'parlour:updated' }],
+  ['lists', { model: ReadingList, filter: { isPublic: true }, projection: 'title description ownerName books createdAt', title: 'title', event: 'list:changed' }],
+  ['debates', { model: SocraticDebate, projection: 'topic motion context book thesisLabel antithesisLabel active arguments createdAt', title: 'topic', event: 'debate:changed' }],
+  ['studio', { model: StudioRecord, filter: { kind: { $in: ['nomination', 'prediction', 'relay'] } }, projection: 'kind title room author book unlockAt createdAt', title: 'title', event: 'studio:changed' }],
+  ['activity', { model: Activity, projection: 'targetTitle actorName type targetId createdAt', title: 'targetTitle', event: 'activity:created' }],
+]);
+
+router.get('/moderation/:kind', async (req, res, next) => {
+  try {
+    const config = moderationKinds.get(req.params.kind);
+    if (!config) return res.sendStatus(404);
+    const { model, projection, filter = {}, title } = config;
+    const query = { ...filter };
+    if (req.query.search) query[title] = { $regex: literal(req.query.search), $options: 'i' };
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    let records = model.find(query).select(projection).sort({ createdAt: -1 }).skip((page - 1) * 25).limit(25).lean();
+    if (req.params.kind === 'studio') records = records.populate('book', 'title');
+    const [items, count] = await Promise.all([records, model.countDocuments(query)]);
+    res.json({ items, count, page, pages: Math.max(1, Math.ceil(count / 25)) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/moderation/:kind/:id', async (req, res, next) => {
+  try {
+    const { kind, id } = req.params;
+    if (!isId(id) || !['rooms', 'debates'].includes(kind)) return res.sendStatus(404);
+    const model = moderationKinds.get(kind).model;
+    const current = await model.findById(id);
+    if (!current) return res.sendStatus(404);
+    const fields = kind === 'rooms'
+      ? ['title', 'desc', 'category', 'currentBook', 'currentBookAuthor', 'prompt', 'meetingTime']
+      : ['topic', 'book', 'motion', 'context', 'thesisLabel', 'antithesisLabel'];
+    for (const field of fields) {
+      if (Object.hasOwn(req.body || {}, field)) current[field] = textField(req.body[field], 1200);
+    }
+    if (kind === 'rooms' && typeof req.body?.archived === 'boolean') current.archivedAt = req.body.archived ? new Date() : null;
+    if (kind === 'debates' && typeof req.body?.active === 'boolean') current.active = req.body.active;
+    await current.validate();
+    if (kind === 'debates' && req.body?.active === true) {
+      await SocraticDebate.updateMany({ _id: { $ne: current._id }, active: true }, { $set: { active: false } });
+    }
+    await current.save();
+    broadcastChange(moderationKinds.get(kind).event, { id, slug: current.slug });
+    await logAuditEvent({ action: 'MODERATION_UPDATED', details: `${kind}: ${current.title || current.topic}`, req, category: 'community' });
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/moderation/debates', async (req, res, next) => {
+  try {
+    const fields = {};
+    for (const field of ['topic', 'book', 'motion', 'context', 'thesisLabel', 'antithesisLabel']) {
+      const value = textField(req.body?.[field], 1200);
+      if (value) fields[field] = value;
+    }
+    const debate = await SocraticDebate.create({ ...fields, active: false });
+    await logAuditEvent({ action: 'DEBATE_CREATED', details: debate.topic, req, category: 'community' });
+    res.status(201).json({ id: debate.id });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/moderation/:kind/:id', async (req, res, next) => {
+  try {
+    const { kind, id } = req.params;
+    const config = moderationKinds.get(kind);
+    if (!config || !isId(id) || kind === 'rooms') return res.sendStatus(404);
+    const item = await config.model.findOneAndDelete({ _id: id, ...config.filter });
+    if (!item) return res.status(404).json({ message: 'This item is unavailable.' });
+    if (kind === 'studio' && item.kind === 'nomination') {
+      await StudioRecord.deleteMany({ kind: 'vote', selection: item._id });
+    }
+    broadcastChange(config.event, { id, room: item.room });
+    await logAuditEvent({ action: 'MODERATION_REMOVED', details: `${kind} record ${id}`, req, category: 'community' });
+    res.sendStatus(204);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/moderation/posts/:id/replies/:replyId', async (req, res, next) => {
+  try {
+    const { id, replyId } = req.params;
+    if (!isId(id) || !isId(replyId)) return res.sendStatus(404);
+    const post = await CommunityPost.findOneAndUpdate({ _id: id, 'commentsList._id': replyId }, { $pull: { commentsList: { _id: replyId } } });
+    if (!post) return res.sendStatus(404);
+    broadcastChange('post:commented', { postId: id });
+    await logAuditEvent({ action: 'REPLY_REMOVED', details: `Reply ${replyId} on discussion ${id}`, req, category: 'community' });
+    res.sendStatus(204);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/operations', async (req, res, next) => {
+  try {
+    const subscriberPage = pageNumber(req.query.subscriberPage);
+    const transactionPage = pageNumber(req.query.transactionPage);
+    const [subscribers, transactions, subscriberCount, transactionCount, settings] = await Promise.all([
+      DispatchSubscriber.find({}).sort({ subscribedAt: -1, _id: -1 })
+        .skip((subscriberPage - 1) * adminPageSize).limit(adminPageSize).lean(),
+      Transaction.find({}).sort({ createdAt: -1, _id: -1 })
+        .skip((transactionPage - 1) * adminPageSize).limit(adminPageSize)
+        .select('userId provider plan billingCycle amount currency status type createdAt')
+        .populate('userId', 'username').lean(),
+      DispatchSubscriber.countDocuments(), Transaction.countDocuments(), readSiteSettings(),
+    ]);
+    res.json({
+      subscribers, transactions, subscriberCount, transactionCount, settings,
+      subscriberPages: pageCount(subscriberCount), transactionPages: pageCount(transactionCount),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/subscribers/:id', async (req, res, next) => {
+  try {
+    if (!isId(req.params.id)) return res.sendStatus(404);
+    const subscriber = await DispatchSubscriber.findByIdAndDelete(req.params.id);
+    if (!subscriber) return res.sendStatus(404);
+    await logAuditEvent({ action: 'NEWSLETTER_UNSUBSCRIBED', details: `Subscriber ${subscriber.id} removed`, req, category: 'system' });
+    res.sendStatus(204);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/site-settings', async (req, res, next) => {
+  try {
+    const fields = ['communityReadOnly', 'studioReadOnly', 'newsletterOpen'];
+    const update = Object.fromEntries(fields.filter((field) => typeof req.body?.[field] === 'boolean').map((field) => [field, req.body[field]]));
+    if (!Object.keys(update).length) return res.status(400).json({ message: 'Choose a setting to update.' });
+    const settings = await SiteSettings.findByIdAndUpdate('site', { $set: update }, { new: true, upsert: true });
+    broadcastChange('site:settings', update);
+    await logAuditEvent({ action: 'SITE_SETTINGS_UPDATED', details: Object.entries(update).map(([key, value]) => `${key}=${value}`).join(', '), req });
+    res.json({ settings });
   } catch (error) {
     next(error);
   }

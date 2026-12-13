@@ -1,5 +1,5 @@
-import React from 'react';
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const LITERARY_MOODS = [
   { id: 'All', label: 'All', matchCategories: [] },
   { id: 'Classics', label: 'Classics', matchCategories: ['Russian Classics', 'Gothic & Victorian', 'Slow Reading'] },

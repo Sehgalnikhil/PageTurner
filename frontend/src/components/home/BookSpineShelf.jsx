@@ -1,17 +1,9 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useContext } from 'react';
 import {
-  PiEyeBold,
   PiBookmarkSimpleFill,
   PiBookmarkSimpleBold,
-  PiStarFill,
   PiBookOpenBold,
   PiArrowRightBold,
-  PiXBold,
-  PiBookBookmarkBold,
-  PiSparkleBold,
-  PiClockBold,
-  PiBookOpenTextBold,
   PiSquaresFourBold,
   PiColumnsBold,
 } from 'react-icons/pi';
@@ -19,7 +11,7 @@ import { useSnackbar } from 'notistack';
 import { ReadingListContext } from '../../context/ReadingListContext';
 import { playBookSpineSlide, playWaxSealCrack, playRevealChime } from '../../utils/soundEffects';
 import { getBookCoverUrl } from '../../utils/imageHelper';
-import PageFlipPreview from './PageFlipPreview';
+import BookModal from './BookModal';
 
 // Distinctive luxury bookbinding colorways & foil styling
 const getSpineStyle = (category = '', idx = 0) => {
@@ -111,14 +103,12 @@ const getSpineStyle = (category = '', idx = 0) => {
   return classicPalettes[idx % classicPalettes.length];
 };
 
-const BookSpineShelf = ({ books = [], onSelectBook }) => {
+const BookSpineShelf = ({ books = [] }) => {
   const [hoveredBook, setHoveredBook] = useState(null);
   const [selectedBook, setSelectedBook] = useState(null);
-  const [showPageFlip, setShowPageFlip] = useState(false);
   const [shelfLayout, setShelfLayout] = useState('double'); // 'double' (2-tier) | 'single' (1-tier wide)
-  const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
-  const { isBookSaved, toggleBook } = React.useContext(ReadingListContext);
+  const { isBookSaved, toggleBook } = useContext(ReadingListContext);
 
   if (!books.length) {
     return (
@@ -422,7 +412,7 @@ const BookSpineShelf = ({ books = [], onSelectBook }) => {
 
       {/* Floating Hover Card Summary Callout */}
       {hoveredBook && !selectedBook && (
-        <div className="p-4 rounded-2xl bg-[#FFFDFA] border border-[#E8DED1] shadow-xl flex items-center justify-between gap-4 animate-fade-in transition-all">
+        <div className="edition-panel flex flex-wrap items-center justify-between gap-3 p-3">
           <div className="flex items-center gap-3.5 min-w-0">
             {hoveredBook.image ? (
               <img
@@ -438,18 +428,12 @@ const BookSpineShelf = ({ books = [], onSelectBook }) => {
               </div>
             )}
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#8D263B] font-bold">
-                  {hoveredBook.category || 'Curated Volume'} &bull; {hoveredBook.publishYear}
-                </span>
-                <span className="text-[10px] font-mono text-[#81766D]">
-                  &bull; {hoveredBook.pageCount || 280} pages
-                </span>
-              </div>
-              <h4 className="font-serif text-base font-bold text-[#302A27] truncate mt-0.5">
+              <p className="volume-eyebrow">{[hoveredBook.category, hoveredBook.publishYear,
+                hoveredBook.pageCount > 0 && `${hoveredBook.pageCount} pages`].filter(Boolean).join(' · ')}</p>
+              <h4 className="font-serif text-base font-bold text-[var(--library-ink)] truncate mt-0.5">
                 {hoveredBook.title}
               </h4>
-              <p className="text-xs text-[#695D53] font-serif italic truncate">
+              <p className="text-xs text-[var(--library-muted)] font-serif italic truncate">
                 by {hoveredBook.author}
               </p>
             </div>
@@ -472,9 +456,9 @@ const BookSpineShelf = ({ books = [], onSelectBook }) => {
             <button
               type="button"
               onClick={() => handleSpineClick(hoveredBook)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8D263B] hover:bg-[#67202F] text-white text-xs font-semibold shadow-xs transition-transform active:scale-95 cursor-pointer"
+              className="edition-button edition-primary"
             >
-              <span>Pull From Shelf</span>
+              <span>Preview book</span>
               <PiArrowRightBold className="text-xs" />
             </button>
           </div>
@@ -482,160 +466,7 @@ const BookSpineShelf = ({ books = [], onSelectBook }) => {
       )}
 
       {/* ============================================================== */}
-      {/* 3D "READING EASEL & BOOKSTAND" INSPECTOR MODAL               */}
-      {/* ============================================================== */}
-      {selectedBook && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs transition-opacity animate-fade-in"
-          onClick={() => setSelectedBook(null)}
-        >
-          <div
-            className="relative w-full max-w-xl bg-[#FFFDFA] rounded-3xl border border-[#E8DED1] shadow-2xl overflow-hidden text-[#302A27] my-auto animate-scale-up"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Washi Tape Ribbon at Top */}
-            <div className="w-28 h-4 bg-[#C99A48]/30 mx-auto -mt-2 mb-2 rounded-xs transform -rotate-1 border-x border-dashed border-white/60 pointer-events-none" />
-
-            {/* Header Ribbon */}
-            <div className="px-6 py-4 bg-[#F7F3EC] border-b border-[#E8DED1] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-full bg-[#8D263B]/10 text-[#8D263B] flex items-center justify-center text-sm font-bold">
-                  📖
-                </span>
-                <div>
-                  <h3 className="font-serif text-base font-bold text-[#302A27] leading-none">
-                    Volume Pulled From Shelf
-                  </h3>
-                  <p className="font-mono text-[10px] uppercase text-[#786C62] tracking-wider mt-1">
-                    Ex-Libris Reading Stand &bull; {selectedBook.category || 'Literary Classic'}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedBook(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#EFE8DD] flex items-center justify-center text-[#786C62] hover:text-[#302A27] transition-colors cursor-pointer"
-              >
-                <PiXBold className="text-base" />
-              </button>
-            </div>
-
-            <div className="p-6 sm:p-7 space-y-6">
-              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-                {/* Book Cover on Easel Stand */}
-                <div className="relative group flex-shrink-0">
-                  {selectedBook.image ? (
-                    <img
-                      src={getBookCoverUrl(selectedBook.image, selectedBook.title, selectedBook.isbn)}
-                      alt={selectedBook.title}
-                      loading="eager"
-                      decoding="async"
-                      className="w-32 h-48 sm:w-36 sm:h-52 object-cover rounded-xl shadow-xl border border-[#E8DED1] transform group-hover:scale-102 transition-transform"
-                    />
-                  ) : (
-                    <div className="w-32 h-48 sm:w-36 sm:h-52 bg-[#F7F3EC] rounded-xl flex items-center justify-center border border-[#E8DED1]">
-                      <PiBookOpenBold className="text-3xl text-[#81766D]" />
-                    </div>
-                  )}
-
-                  {/* Bookmark Silk Ribbon Tag */}
-                  <div className="absolute -top-1.5 left-4 w-3.5 h-6 bg-[#8D263B] rounded-b-xs shadow-xs pointer-events-none" />
-                </div>
-
-                {/* Details Column */}
-                <div className="flex-1 text-center sm:text-left space-y-3 min-w-0">
-                  <div>
-                    <span className="font-mono text-[10px] uppercase tracking-widest font-bold text-[#8D263B] block">
-                      Published in {selectedBook.publishYear}
-                    </span>
-                    <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#302A27] leading-snug mt-0.5">
-                      {selectedBook.title}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#695D53] font-serif italic mt-0.5">
-                      by {selectedBook.author}
-                    </p>
-                  </div>
-
-                  {/* Metadata Chips */}
-                  <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                    <span className="px-2.5 py-1 rounded-full bg-[#F7F3EC] border border-[#E8DED1] text-[10px] font-mono font-semibold text-[#786C62]">
-                      📄 {selectedBook.pageCount || 280} Pages
-                    </span>
-                    <span className="px-2.5 py-1 rounded-full bg-[#F7F3EC] border border-[#E8DED1] text-[10px] font-mono font-semibold text-[#786C62]">
-                      ⏳ ~{Math.round((selectedBook.pageCount || 280) / 50)} hrs read
-                    </span>
-                    {selectedBook.rating && (
-                      <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-mono font-bold text-amber-800 flex items-center gap-1">
-                        <PiStarFill className="text-amber-500 text-xs" />
-                        <span>{selectedBook.rating} / 5</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Synopsis / Excerpt */}
-                  <p className="text-xs text-[#5A4F45] font-serif leading-relaxed line-clamp-3 italic">
-                    &ldquo;
-                    {selectedBook.description ||
-                      'An extraordinary literary journey celebrating the depths of imagination, timeless human truths, and quiet contemplative reading.'}
-                    &rdquo;
-                  </p>
-                </div>
-              </div>
-
-              {/* Embedded Interactive Page Flip Preview when toggled */}
-              {showPageFlip && (
-                <div className="p-4 rounded-2xl bg-[#F7F3EC] border border-[#E8DED1] animate-fade-in">
-                  <PageFlipPreview book={selectedBook} />
-                </div>
-              )}
-
-              {/* Action Buttons Row */}
-              <div className="pt-3 border-t border-[#E8DED1] flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/books/details/${selectedBook._id}`)}
-                  className="flex-1 py-2.5 px-5 rounded-full bg-gradient-to-r from-[#7B1826] via-[#8D263B] to-[#6E1421] text-white text-xs font-semibold shadow-md hover:brightness-105 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <PiBookOpenTextBold className="text-sm" />
-                  <span>Open Full Volume</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowPageFlip(!showPageFlip)}
-                  className="py-2.5 px-4 rounded-full bg-[#F7F3EC] hover:bg-[#F0EAE0] text-[#302A27] text-xs font-semibold border border-[#E8DED1] transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <PiSparkleBold className="text-xs text-[#8D263B]" />
-                  <span>{showPageFlip ? 'Hide Sample Pages' : 'Flip Pages'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(e) => handleToggleShelfBookmark(e, selectedBook)}
-                  className={`py-2.5 px-4 rounded-full text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-                    isBookSaved(selectedBook._id)
-                      ? 'bg-[#8D263B] text-white'
-                      : 'bg-[#F7F3EC] hover:bg-[#F0EAE0] text-[#302A27] border border-[#E8DED1]'
-                  }`}
-                >
-                  {isBookSaved(selectedBook._id) ? (
-                    <>
-                      <PiBookmarkSimpleFill className="text-xs" />
-                      <span>On Shelf</span>
-                    </>
-                  ) : (
-                    <>
-                      <PiBookmarkSimpleBold className="text-xs text-[#8D263B]" />
-                      <span>Pin to Shelf</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {selectedBook && <BookModal book={selectedBook} onClose={() => setSelectedBook(null)} />}
     </div>
   );
 };

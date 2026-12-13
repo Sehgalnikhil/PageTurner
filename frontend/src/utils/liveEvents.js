@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, invalidateClientCache } from '../services/api';
 
 // Singleton SSE manager so all components share a single persistent connection
 class LiveEventManager {
@@ -37,6 +37,7 @@ class LiveEventManager {
       const EVENT_TYPES = [
         'connected',
         'presence:updated',
+        'user:registered',
         'book:created',
         'book:updated',
         'book:deleted',
@@ -57,7 +58,15 @@ class LiveEventManager {
         'list:created',
         'list:liked',
         'activity:created',
+        'studio:changed',
         'announcement:updated',
+        'admin:changed',
+        'account:refresh',
+        'parlour:updated',
+        'list:changed',
+        'debate:changed',
+        'site:settings',
+        'chapter-club:changed',
       ];
 
       EVENT_TYPES.forEach((type) => {
@@ -70,6 +79,8 @@ class LiveEventManager {
             if (type === 'connected') {
               this.setStatus('live');
             }
+            if (type.startsWith('book:') || type.startsWith('review:')) invalidateClientCache('/books');
+            if (type.startsWith('list:') || type.startsWith('parlour:') || type.startsWith('debate:')) invalidateClientCache('/community');
             this.emit(type, parsed.payload, parsed);
           } catch {
             // ignore malformed event payload

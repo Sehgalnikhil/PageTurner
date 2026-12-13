@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
+import { useState, useEffect, useRef, useContext, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PiSparkleBold,
@@ -11,7 +11,6 @@ import {
   PiStarFill,
   PiBookOpenBold,
   PiCompassBold,
-  PiFeatherBold,
   PiCheckBold,
 } from 'react-icons/pi';
 import { ReadingListContext } from '../../context/ReadingListContext';
@@ -281,6 +280,7 @@ const BlindDateBanner = ({ books = [] }) => {
   const [currentBook, setCurrentBook] = useState(null);
   const [aiClues, setAiClues] = useState(null);
   const [activeClueTab, setActiveClueTab] = useState('all'); // 'all' | 'atmosphere' | 'theme'
+  const [showCluesExperience, setShowCluesExperience] = useState(false);
 
   // Unwrapping stage: 'sealed' | 'compressing' | 'cracking' | 'loosening' | 'peeling' | 'revealed'
   const [unwrappingStage, setUnwrappingStage] = useState('sealed');
@@ -364,6 +364,7 @@ const BlindDateBanner = ({ books = [] }) => {
     return () => {
       mounted = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentBook?._id]);
 
   const isSaved = currentBook ? isBookSaved(currentBook._id) : false;
@@ -475,41 +476,91 @@ const BlindDateBanner = ({ books = [] }) => {
   };
 
   return (
-    <section id="blind-date-section" className="mb-8 sm:mb-10 scroll-mt-24 scroll-reveal-section">
-      {/* Rich Editorial Magazine Spread with Full-Bleed Photography */}
-      <div className="relative overflow-hidden rounded-3xl bg-[#160F0B] text-[#FAF5ED] p-6 sm:p-8 lg:p-11 border border-[#C6A16B]/35 shadow-[0_24px_64px_rgba(24,14,10,0.32)]">
-        {/* Full-Bleed Atmospheric Photography */}
+    <section id="blind-date-section" className="mb-10 scroll-mt-24 scroll-reveal-section">
+      {/* Rich Editorial Magazine Spread matching reference screenshot */}
+      <div className="anim-parallax-depth relative overflow-hidden rounded-[24px] bg-[#1D0F0C] text-[#FAF5EC] p-6 sm:p-8 lg:p-11 border border-[#D2AD76]/30 shadow-[0_22px_58px_rgba(24,14,10,0.3)]">
+        {/* Ambient Spotlight Breath */}
+        <div className="anim-spotlight-breath absolute top-1/2 right-16 -translate-y-1/2 w-80 h-80 rounded-full bg-[#D2AD76]/15 blur-3xl pointer-events-none" />
+        {/* Full-Bleed Candlelit Kraft Parcel & Vintage Books Photography */}
         <img
           src="/images/blind_date_parcel_mockup.jpg"
-          alt="Candlelit books and dried florals"
-          className="absolute inset-0 w-full h-full object-cover object-center scale-105 opacity-75 pointer-events-none select-none"
+          alt="Candlelit books, dried florals, and kraft mystery parcel sealed in crimson wax"
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-85 pointer-events-none select-none"
         />
 
-        {/* Editorial Left-to-Right Scrim: High Contrast for Typography, Rich Photo Reveal on Right */}
+        {/* Editorial Left-to-Right Scrim: Deep Wine-Espresso on Left, Clean Parcel Reveal on Right */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'linear-gradient(95deg, rgba(20,12,9,0.96) 0%, rgba(22,13,10,0.86) 48%, rgba(22,13,10,0.42) 100%)',
+              'linear-gradient(95deg, #1E0E0B 0%, rgba(30,14,11,0.95) 42%, rgba(30,14,11,0.58) 66%, rgba(30,14,11,0.12) 100%)',
           }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#140C09]/80 via-transparent to-[#140C09]/35 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#140C09]/70 via-transparent to-[#140C09]/30 pointer-events-none" />
 
-        {/* Two-Column Editorial Spread */}
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        {/* Compact Cinematic Default State (Matches Visual Reference) */}
+        {!showCluesExperience && unwrappingStage === 'sealed' ? (
+          <div className="relative z-10 py-3 sm:py-5 max-w-xl text-left">
+            <div className="flex items-center gap-2.5 mb-3 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#5B1028] text-[#F8E4DE] border border-[#D2AD76]/30 text-[10px] font-mono uppercase tracking-[0.2em] font-bold">
+                <PiBookmarkSimpleFill className="text-xs text-[#D2AD76]" />
+                <span>Literary Serendipity</span>
+              </span>
+              <span className="text-[10.5px] font-mono tracking-[0.16em] text-[#D9C6B2] uppercase font-semibold">
+                &bull; Blind Date Edition
+              </span>
+            </div>
+
+            <h2 className="anim-serif-focus font-serif text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#FAF5EC] leading-[1.08]">
+              A story chosen{' '}
+              <span className="italic font-normal text-[#D2AD76]">by fate.</span>
+            </h2>
+
+            <p className="text-xs sm:text-[14px] text-[#E6DAD0] font-serif italic mt-2.5 mb-6 leading-relaxed max-w-md">
+              Unlock the magic of serendipity with our curated blind date.
+            </p>
+
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  playPaperUnwrap();
+                  setShowCluesExperience(true);
+                }}
+                className="anim-vellum-glint anim-spring-press inline-flex items-center justify-center gap-2.5 w-full sm:w-auto px-6 py-3 rounded-full bg-[#F4DEC7] hover:bg-[#FCE9D0] text-[#30221C] font-sans text-xs sm:text-[13px] font-semibold tracking-wide shadow-[0_8px_24px_rgba(0,0,0,0.3)] transition-all duration-200 cursor-pointer group"
+              >
+                <span>Discover Your Next Read</span>
+                <PiArrowRightBold className="anim-arrow-nudge text-xs" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Expanded Interactive Mystery Dispatch Clues + 3D Kraft Parcel Unwrap */
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center animate-fade-in">
           {/* =========================================================================
               LEFT COLUMN: Magazine Headline, Translucent Folio Clues & Actions
               ========================================================================= */}
           <div className="lg:col-span-7 flex flex-col justify-center text-left order-2 lg:order-1">
             {/* Editorial Eyebrow */}
-            <div className="flex items-center gap-2.5 mb-3 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#8D263B]/80 backdrop-blur-sm text-[#FCE9D0] border border-[#E8C28A]/30 text-[10px] font-mono uppercase tracking-[0.22em] font-bold">
-                <PiHeartFill className="text-xs text-[#F5DEC0]" />
-                <span>Literary Serendipity</span>
-              </span>
-              <span className="text-[11px] font-mono tracking-wider text-[#D9C6B2] uppercase">
-                &bull; Blind Date Edition
-              </span>
+            <div className="flex items-center justify-between gap-2.5 mb-3 flex-wrap">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#5B1028] text-[#F8E4DE] border border-[#D2AD76]/30 text-[10px] font-mono uppercase tracking-[0.2em] font-bold">
+                  <PiHeartFill className="text-xs text-[#F5DEC0]" />
+                  <span>Literary Serendipity</span>
+                </span>
+                <span className="text-[11px] font-mono tracking-wider text-[#D9C6B2] uppercase">
+                  &bull; Blind Date Edition
+                </span>
+              </div>
+              {unwrappingStage === 'sealed' && (
+                <button
+                  type="button"
+                  onClick={() => setShowCluesExperience(false)}
+                  className="text-[11px] font-mono text-[#D9C6B2] hover:text-white underline cursor-pointer"
+                >
+                  Collapse
+                </button>
+              )}
             </div>
 
             {/* Bold Editorial Serif Headline */}
@@ -939,6 +990,7 @@ const BlindDateBanner = ({ books = [] }) => {
             </div>
           </div>
         </div>
+        )}
       </div>
     </section>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useContext } from 'react';
+import { useState, useRef, useContext } from 'react';
 import {
   PiXBold,
   PiDownloadSimpleBold,
@@ -108,7 +108,7 @@ const BookplateModal = ({ isOpen, onClose }) => {
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[920px] bg-[#FAF6EE] rounded-3xl shadow-[0_28px_80px_rgba(20,14,10,0.4)] border border-[#DFCBB5] overflow-hidden my-4 flex flex-col lg:flex-row"
+        className="library-dialog-panel relative w-full max-w-[920px] bg-[#FAF6EE] rounded-3xl shadow-[0_28px_80px_rgba(20,14,10,0.4)] border border-[#DFCBB5] overflow-hidden my-4 flex flex-col lg:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Left Atelier Controls */}

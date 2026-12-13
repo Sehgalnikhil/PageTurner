@@ -14,6 +14,7 @@ const sprintParticipantSchema = new mongoose.Schema(
 
 const readingSprintSchema = new mongoose.Schema(
   {
+    windowKey: { type: String, unique: true, sparse: true },
     parlourSlug: {
       type: String,
       default: 'gothic',

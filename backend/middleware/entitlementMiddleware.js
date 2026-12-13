@@ -8,6 +8,8 @@ const PLAN_RANK = {
 
 const FREE_DAILY_AI_LIMIT = 5;
 
+export const effectivePlan = (user) => user?.adminPlanOverride ?? user?.plan ?? 'free';
+
 /**
  * Middleware requiring a minimum subscription tier ('patron' or 'curator').
  */
@@ -17,7 +19,7 @@ export const requirePlan = (minPlan = 'patron') => {
       if (!req.user) {
         return res.status(401).json({ message: 'Authentication required.' });
       }
-      const userPlan = req.user.plan || 'free';
+      const userPlan = effectivePlan(req.user);
       if ((PLAN_RANK[userPlan] || 0) < (PLAN_RANK[minPlan] || 1) && req.user.role !== 'admin') {
         return res.status(403).json({
           code: 'PLAN_UPGRADE_REQUIRED',
@@ -42,7 +44,7 @@ export const checkAiQuota = async (req, res, next) => {
     if (!req.user) {
       return next(); // Anonymous browsing allowed on public search
     }
-    if (req.user.role === 'admin' || (PLAN_RANK[req.user.plan || 'free'] || 0) >= 1) {
+    if (req.user.role === 'admin' || (PLAN_RANK[effectivePlan(req.user)] || 0) >= 1) {
       return next();
     }
 

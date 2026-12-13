@@ -1,4 +1,3 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   PiCameraBold,
@@ -48,13 +47,13 @@ const PersonalReadingIdentityCard = ({
   const booksFinished = userStats?.booksFinished ?? 0;
   const readingGoal = userStats?.readingGoal ?? user?.readingGoal ?? 24;
   const goalPct = readingGoal > 0 ? Math.min(100, Math.round((booksFinished / readingGoal) * 100)) : 0;
-  const activeDays = userStats?.activeDays ?? (user ? 1 : 0);
+  const activeDays = userStats?.activeDays ?? 0;
   const totalMinutes = userStats?.totalMinutes ?? 0;
-  const badges = userStats?.badges || user?.badges || ['Night Owl', 'Scribe', 'Classics'];
+  const badges = userStats?.badges || user?.badges || [];
 
   if (!user) {
     return (
-      <div className="editorial-card-hover rounded-3xl bg-gradient-to-b from-[#FAF6EE] via-[#FFFDF9] to-[#F8E2DF]/40 border border-[#E5D7C2] p-5 shadow-[0_6px_24px_rgba(48,35,31,0.04)] text-left space-y-3">
+      <div className="editorial-surface editorial-card-hover rounded-3xl border border-[#E5D7C2] p-5 shadow-[0_6px_24px_rgba(48,35,31,0.04)] text-left space-y-3">
         <div className="flex items-center gap-2 pb-2.5 border-b border-[#E5D7C2]/80">
           <PiIdentificationCardBold className="text-base text-[#8F1738]" />
           <span className="font-serif font-bold text-xs uppercase tracking-wider text-[#30231F]">
@@ -62,13 +61,13 @@ const PersonalReadingIdentityCard = ({
           </span>
         </div>
         <p className="text-xs font-serif italic text-[#7B695F] leading-relaxed">
-          Sign in to unlock your live Reader Passport, Sanctuary XP, personal reading shelf sync, and Poste Restante mailbox.
+          Sign in to sync your shelf and use the community mailbox.
         </p>
         <Link
           to="/login"
-          className="foil-sheen w-full py-2.5 rounded-full bg-gradient-to-r from-[#8F1738] to-[#570D25] text-[#FAF6EE] text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs"
+          className="library-login-button w-full py-2.5 rounded-full text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs"
         >
-          <span>Sign In to Sanctuary</span>
+          <span>Sign in</span>
         </Link>
       </div>
     );

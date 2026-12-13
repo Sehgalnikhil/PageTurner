@@ -129,7 +129,7 @@ class AmbientAudioEngine {
 
         osc.start();
         osc.stop(this.audioCtx.currentTime + 0.05);
-      } catch (e) {}
+      } catch { /* ignore audio context errors */ }
     };
 
     this.clockInterval = setInterval(playTick, 1000);
@@ -162,7 +162,7 @@ class AmbientAudioEngine {
         clearInterval(this.clockInterval);
         this.clockInterval = null;
       }
-    } catch (e) {}
+    } catch { /* ignore audio cleanup errors */ }
     this.isPlaying = false;
     this.nodes = {};
   }

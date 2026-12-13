@@ -1,17 +1,16 @@
-import React, { useState, useContext } from 'react';
+import { useState, useContext } from 'react';
 import {
   PiXBold,
   PiCameraBold,
   PiUploadSimpleBold,
-  PiLinkBold,
   PiCheckBold,
   PiSparkleBold,
-  PiUserBold,
 } from 'react-icons/pi';
 import { AuthContext } from '../../context/AuthContext';
 import { useSnackbar } from 'notistack';
 import { playWaxSealCrack, playPaperUnwrap, playRevealChime } from '../../utils/soundEffects';
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const CURATED_AVATARS = [
   {
     id: 'attentive-scholar',
@@ -73,7 +72,7 @@ const ChangeAvatarModal = ({ isOpen, onClose }) => {
 
   const [selectedAvatar, setSelectedAvatar] = useState(currentAvatar);
   const [customUrl, setCustomUrl] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
+  const [, setIsUploading] = useState(false);
 
   if (!isOpen) return null;
 

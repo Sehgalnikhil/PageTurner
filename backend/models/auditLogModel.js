@@ -20,7 +20,7 @@ const auditLogSchema = mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['books', 'users', 'reviews', 'system', 'announcement'],
+      enum: ['books', 'users', 'reviews', 'system', 'announcement', 'community'],
       default: 'system',
     },
   },

@@ -1,4 +1,4 @@
-import React, { useState, useContext } from 'react';
+import { useState, useContext } from 'react';
 import BackButton from '../components/BackButton';
 import Spinner from '../components/Spinner';
 import Navbar from '../components/Navbar';
@@ -7,13 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { bookService } from '../services/api';
 import { useSnackbar } from 'notistack';
 import {
-  PiBookOpenTextBold,
-  PiUserBold,
-  PiCalendarBold,
   PiPlusBold,
-  PiImageBold,
-  PiBarcodeBold,
-  PiTranslateBold,
   PiSparkleBold,
 } from 'react-icons/pi';
 import { AuthContext } from '../context/AuthContext';
@@ -136,24 +130,21 @@ const CreateBooks = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-transparent text-[#302A27]">
+    <div className="library-route min-h-screen flex flex-col bg-transparent text-[var(--library-ink)]">
       <Navbar />
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 relative z-10">
+      <main className="library-form-page flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 relative z-10">
         <div className="mb-6">
           <BackButton />
         </div>
 
-        <div className="editorial-sheet p-8 sm:p-10 bg-white">
-          <div className="mb-8 pb-4 border-b border-[#E8DED1]">
-            <span className="text-xs uppercase font-mono font-semibold text-burgundy tracking-wider block mb-1">
-              Archival Catalog Entry
-            </span>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#302A27] leading-tight">
-              Contribute a Book to the Collection
+        <div className="edition-panel edition-form-card">
+          <div className="mb-8 pb-4 border-b border-[var(--library-line)]">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--library-ink)] leading-tight">
+              Add a book
             </h1>
-            <p className="text-xs text-[#81766D] mt-1">
-              Provide bibliographic details and cover artwork to enrich the discovery archive.
+            <p className="text-xs text-[var(--library-muted)] mt-1">
+              Enter the book details or use autofill to get started.
             </p>
           </div>
 
@@ -162,7 +153,7 @@ const CreateBooks = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label className="block text-xs font-semibold text-[#302A27]">
+                  <label className="block text-sm font-semibold text-[var(--library-ink)]">
                     Book Title <span className="text-burgundy">*</span>
                   </label>
                   <button
@@ -186,7 +177,7 @@ const CreateBooks = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
+                <label className="block text-sm font-semibold text-[var(--library-ink)] mb-1.5">
                   Author <span className="text-burgundy">*</span>
                 </label>
                 <input
@@ -203,7 +194,7 @@ const CreateBooks = () => {
             {/* Year & Category */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
+                <label className="block text-sm font-semibold text-[var(--library-ink)] mb-1.5">
                   Publication Year <span className="text-burgundy">*</span>
                 </label>
                 <input
@@ -217,7 +208,7 @@ const CreateBooks = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
+                <label className="block text-sm font-semibold text-[var(--library-ink)] mb-1.5">
                   Genre / Category
                 </label>
                 <select
@@ -237,7 +228,7 @@ const CreateBooks = () => {
 
             {/* Description */}
             <div>
-              <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
+              <label className="block text-sm font-semibold text-[var(--library-ink)] mb-1.5">
                 Synopsis &amp; Editorial Summary
               </label>
               <textarea
@@ -250,8 +241,8 @@ const CreateBooks = () => {
             </div>
 
             {/* Cover Image Inputs & Preview */}
-            <div className="p-4 rounded-xl bg-[#F7F3EC] border border-[#E8DED1]">
-              <label className="block text-xs font-semibold text-[#302A27] mb-2">
+            <div className="p-4 rounded-xl bg-[var(--library-mat)] border border-[var(--library-line)]">
+              <label className="block text-sm font-semibold text-[var(--library-ink)] mb-2">
                 Cover Artwork (Image File or Direct URL)
               </label>
 
@@ -265,13 +256,13 @@ const CreateBooks = () => {
                     className="editorial-input w-full p-2.5 rounded-xl text-xs bg-white"
                   />
 
-                  <div className="flex items-center gap-2 text-xs text-[#81766D]">
+                  <div className="flex items-center gap-2 text-xs text-[var(--library-muted)]">
                     <span>or upload local image file:</span>
                     <input
                       type="file"
                       accept="image/*"
                       onChange={handleImageFileChange}
-                      className="text-xs text-[#81766D] file:mr-2 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-stone-200 file:text-stone-800 hover:file:bg-stone-300 cursor-pointer"
+                      className="text-xs text-[var(--library-muted)] file:mr-2 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-stone-200 file:text-stone-800 hover:file:bg-stone-300 cursor-pointer"
                     />
                   </div>
                 </div>
@@ -294,7 +285,7 @@ const CreateBooks = () => {
             {/* Additional Metadata */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
+                <label className="block text-sm font-semibold text-[var(--library-ink)] mb-1.5">
                   ISBN
                 </label>
                 <input
@@ -307,7 +298,7 @@ const CreateBooks = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
+                <label className="block text-sm font-semibold text-[var(--library-ink)] mb-1.5">
                   Page Count
                 </label>
                 <input
@@ -320,7 +311,7 @@ const CreateBooks = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#302A27] mb-1.5">
+                <label className="block text-sm font-semibold text-[var(--library-ink)] mb-1.5">
                   Language
                 </label>
                 <input
@@ -334,11 +325,11 @@ const CreateBooks = () => {
             </div>
 
             {/* Form Actions */}
-            <div className="pt-6 border-t border-[#E8DED1] flex items-center justify-end gap-3">
+            <div className="pt-6 border-t border-[var(--library-line)] flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                className="px-4 py-2 rounded-full btn-paper text-xs"
+                className="px-4 py-2 rounded-full edition-button"
               >
                 Cancel
               </button>
@@ -346,7 +337,7 @@ const CreateBooks = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full btn-burgundy text-xs shadow-sm disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full edition-button edition-primary shadow-sm disabled:opacity-50"
               >
                 {loading ? <Spinner message="" /> : <PiPlusBold className="text-sm stroke-[3]" />}
                 <span>{loading ? 'Archiving...' : 'Add Book to Collection'}</span>

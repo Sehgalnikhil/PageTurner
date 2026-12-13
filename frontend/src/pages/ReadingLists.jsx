@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  PiListBulletsBold,
   PiPlusBold,
   PiHeartBold,
   PiHeartFill,
@@ -15,6 +14,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/layout/Footer';
 import { communityService, bookService } from '../services/api';
 import { AuthContext } from '../context/AuthContext';
+import { useLiveStream } from '../utils/liveEvents';
 import { playWaxSealCrack } from '../utils/soundEffects';
 
 const ReadingLists = () => {
@@ -74,6 +74,7 @@ const ReadingLists = () => {
         setCatalogBooks(booksRes.data?.data || []);
       }
     } catch {
+      if (id) setActiveList(null);
       enqueueSnackbar('Could not load social reading lists.', { variant: 'error' });
     } finally {
       setLoading(false);
@@ -82,7 +83,10 @@ const ReadingLists = () => {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useLiveStream({ 'list:changed': loadData, 'book:updated': loadData, 'book:deleted': loadData });
 
   const handleCreateList = async (e) => {
     e.preventDefault();
@@ -141,11 +145,11 @@ const ReadingLists = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F2E9] text-[#32221D]">
+    <div className="library-route min-h-screen flex flex-col bg-[#F7F2E9] text-[#32221D]">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 text-left">
-        <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
+      <main className="library-lists-page flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 text-left">
+        <div className="library-list-toolbar flex items-center justify-between flex-wrap gap-3 mb-6">
           <button
             type="button"
             onClick={() => (id ? navigate('/lists') : navigate('/community'))}
@@ -298,11 +302,8 @@ const ReadingLists = () => {
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            <h1 className="font-serif text-2xl font-bold flex items-center gap-2">
-              <PiListBulletsBold className="text-[#812638]" />
-              <span>Social Reading Lists</span>
-            </h1>
+          <div className="space-y-5">
+            <header className="library-masthead p-6 sm:p-8"><h1>Reading lists</h1></header>
 
             {lists.length === 0 ? (
               <div className="p-12 rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] text-center space-y-2">

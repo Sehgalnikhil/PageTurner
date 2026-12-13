@@ -1,5 +1,7 @@
-import React, { createContext, useState, useEffect } from 'react';
+import { createContext, useState, useEffect } from 'react';
+import { readAuthSession, writeAuthSession } from '../utils/authSession';
 import { authService } from '../services/api';
+import { useLiveStream } from '../utils/liveEvents';
 
 export const AuthContext = createContext();
 
@@ -24,13 +26,13 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const initializeAuth = async () => {
-      const stored = localStorage.getItem('userInfo');
+      const stored = readAuthSession();
       const savedCustomAvatar = localStorage.getItem('sanctuary_custom_avatar');
       const hadExplicitChoice = localStorage.getItem('sanctuary_avatar_explicit_choice') === 'true';
 
       if (stored) {
         try {
-          let parsed = JSON.parse(stored);
+          const parsed = JSON.parse(stored);
           const userEmail = parsed?.email;
           const userSpecific = userEmail ? localStorage.getItem(`sanctuary_custom_avatar_${userEmail}`) : null;
           const preferredAvatar = userSpecific || savedCustomAvatar;
@@ -40,24 +42,9 @@ export const AuthProvider = ({ children }) => {
             parsed.avatar = preferredAvatar;
           }
 
-          // If session was using demo user, upgrade to primary database user, but PRESERVE user customizations
-          if (parsed.username === 'Admin Demo' || parsed.email === 'admin@pageturner.io' || parsed.username === 'Reader Demo') {
-            try {
-              const res = await authService.switchAccount({ email: 'nikhilsehgal1806@gmail.com' });
-              if (res.data) {
-                parsed = {
-                  ...res.data,
-                  avatar: preferredAvatar || res.data.avatar || parsed.avatar,
-                };
-              }
-            } catch (switchErr) {
-              console.warn('Could not auto-switch demo to real user:', switchErr);
-            }
-          }
-
           // Immediate optimistic state hydration
           setUser(parsed);
-          safeSetItem('userInfo', JSON.stringify(parsed));
+          writeAuthSession(parsed);
 
           // Verify token and refresh user info from backend
           if (parsed.token) {
@@ -75,7 +62,7 @@ export const AuthProvider = ({ children }) => {
                   avatar: finalAvatar,
                 };
                 setUser(updated);
-                safeSetItem('userInfo', JSON.stringify(updated));
+                writeAuthSession(updated);
                 if (finalAvatar) {
                   safeSetItem('sanctuary_custom_avatar', finalAvatar);
                   if (userEmail) {
@@ -84,42 +71,18 @@ export const AuthProvider = ({ children }) => {
                 }
               }
             } catch (profileErr) {
-              console.warn('Profile fetch warning (retaining cached session):', profileErr.message);
+              if (profileErr.response?.status === 401 || profileErr.response?.data?.code === 'ACCOUNT_SUSPENDED') {
+                writeAuthSession(null);
+                setUser(null);
+              } else {
+                console.warn('Profile fetch warning (retaining cached session):', profileErr.message);
+              }
             }
           }
         } catch (error) {
           console.error('Session parsing error:', error);
-          localStorage.removeItem('userInfo');
+          writeAuthSession(null);
           setUser(null);
-        }
-      } else {
-        // Automatically default visitor to the real primary user from database
-        try {
-          const res = await authService.switchAccount({ email: 'nikhilsehgal1806@gmail.com' });
-          if (res.data) {
-            const userEmail = res.data.email;
-            const userSpecific = userEmail ? localStorage.getItem(`sanctuary_custom_avatar_${userEmail}`) : null;
-            const preferredAvatar = userSpecific || savedCustomAvatar;
-
-            const finalAvatar = (preferredAvatar && (hadExplicitChoice || isDefaultOrPlaceholderAvatar(res.data.avatar)))
-              ? preferredAvatar
-              : (res.data.avatar || preferredAvatar || '/images/eleanor-avatar.jpg');
-
-            const initialUser = {
-              ...res.data,
-              avatar: finalAvatar,
-            };
-            setUser(initialUser);
-            safeSetItem('userInfo', JSON.stringify(initialUser));
-            if (finalAvatar) {
-              safeSetItem('sanctuary_custom_avatar', finalAvatar);
-              if (userEmail) {
-                safeSetItem(`sanctuary_custom_avatar_${userEmail}`, finalAvatar);
-              }
-            }
-          }
-        } catch (err) {
-          console.warn('Could not initialize real default user:', err);
         }
       }
       setLoading(false);
@@ -127,6 +90,29 @@ export const AuthProvider = ({ children }) => {
 
     initializeAuth();
   }, []);
+
+  const refreshAccount = async () => {
+    const token = user?.token;
+    if (!token) return;
+    const stillCurrent = () => {
+      try { return JSON.parse(readAuthSession())?.token === token; }
+      catch { return false; }
+    };
+    try {
+      const { data } = await authService.getProfile();
+      if (!stillCurrent()) return;
+      const updated = { ...user, ...data, token };
+      writeAuthSession(updated);
+      setUser(updated);
+    } catch (error) {
+      if (stillCurrent() && (error.response?.status === 401 || error.response?.data?.code === 'ACCOUNT_SUSPENDED')) {
+        writeAuthSession(null);
+        setUser(null);
+      }
+    }
+  };
+
+  useLiveStream({ 'account:refresh': refreshAccount, connected: refreshAccount });
 
   const login = (userData) => {
     const userEmail = userData?.email;
@@ -152,7 +138,7 @@ export const AuthProvider = ({ children }) => {
       avatar: finalAvatar,
     };
 
-    safeSetItem('userInfo', JSON.stringify(finalUserData));
+    writeAuthSession(finalUserData, { remember: true });
     safeSetItem('sanctuary_custom_avatar', finalAvatar);
     if (userEmail) {
       safeSetItem(`sanctuary_custom_avatar_${userEmail}`, finalAvatar);
@@ -174,7 +160,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
-    localStorage.removeItem('userInfo');
+    writeAuthSession(null);
     // Note: We deliberately PRESERVE sanctuary_custom_avatar, sanctuary_avatar_explicit_choice,
     // and user-specific avatar keys so when the reader logs back in, their new portrait is restored!
     setUser(null);
@@ -191,7 +177,7 @@ export const AuthProvider = ({ children }) => {
       avatar: newAvatar,
     };
     setUser(updated);
-    safeSetItem('userInfo', JSON.stringify(updated));
+    writeAuthSession(updated);
     safeSetItem('sanctuary_custom_avatar', newAvatar);
     safeSetItem('sanctuary_avatar_explicit_choice', 'true');
     if (userEmail) {
@@ -215,7 +201,7 @@ export const AuthProvider = ({ children }) => {
           ...(res.data.token ? { token: res.data.token } : {}),
         };
         setUser(synced);
-        safeSetItem('userInfo', JSON.stringify(synced));
+        writeAuthSession(synced);
         safeSetItem('sanctuary_custom_avatar', syncedAvatar);
         if (userEmail) {
           safeSetItem(`sanctuary_custom_avatar_${userEmail}`, syncedAvatar);
@@ -225,40 +211,6 @@ export const AuthProvider = ({ children }) => {
       console.warn('Avatar synced locally; backend sync note:', err.message);
     }
     return true;
-  };
-
-  const switchToRealUser = async (targetEmailOrUsername) => {
-    try {
-      const res = await authService.switchAccount({
-        email: targetEmailOrUsername || 'nikhilsehgal1806@gmail.com',
-      });
-      if (res.data) {
-        const userEmail = res.data.email;
-        const userSpecific = userEmail ? localStorage.getItem(`sanctuary_custom_avatar_${userEmail}`) : null;
-        const savedCustomAvatar = userSpecific || localStorage.getItem('sanctuary_custom_avatar');
-        const hadExplicitChoice = localStorage.getItem('sanctuary_avatar_explicit_choice') === 'true';
-
-        const finalAvatar = (savedCustomAvatar && (hadExplicitChoice || isDefaultOrPlaceholderAvatar(res.data.avatar)))
-          ? savedCustomAvatar
-          : (res.data.avatar || savedCustomAvatar || '/images/eleanor-avatar.jpg');
-
-        const switched = {
-          ...res.data,
-          avatar: finalAvatar,
-        };
-        setUser(switched);
-        safeSetItem('userInfo', JSON.stringify(switched));
-        if (finalAvatar) {
-          safeSetItem('sanctuary_custom_avatar', finalAvatar);
-          if (userEmail) {
-            safeSetItem(`sanctuary_custom_avatar_${userEmail}`, finalAvatar);
-          }
-        }
-        return switched;
-      }
-    } catch (err) {
-      console.error('Failed to switch to real user:', err);
-    }
   };
 
   const isAdmin = user?.role === 'admin';
@@ -272,7 +224,6 @@ export const AuthProvider = ({ children }) => {
         login,
         logout,
         updateAvatar,
-        switchToRealUser,
       }}
     >
       {children}

@@ -1,13 +1,14 @@
-import React, { useEffect, useState, useContext, useMemo, useRef, useCallback } from 'react';
+import { useEffect, useState, useContext, useMemo, useRef, useCallback } from 'react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/layout/Footer';
 import BooksTable from '../components/home/BooksTable';
 import BooksMasonry from '../components/home/BooksMasonry';
+import BookCoverStack from '../components/home/BookCoverStack';
 import BookSpineShelf from '../components/home/BookSpineShelf';
 import CuratedCollectionTiles, { COLLECTIONS_DATA } from '../components/home/CuratedCollectionTiles';
-import BlindDateBanner from '../components/home/BlindDateBanner';
 import BlindDateModal from '../components/home/BlindDateModal';
-import { Link, useLocation } from 'react-router-dom';
+import OnboardingTastingModal from '../components/home/OnboardingTastingModal';
+import { useLocation } from 'react-router-dom';
 import {
   PiMagnifyingGlassBold,
   PiListBulletsBold,
@@ -31,38 +32,10 @@ import { bookService } from '../services/api';
 import { useLiveStream, runViewTransition } from '../utils/liveEvents';
 
 const EDITORIAL_ISSUES = [
-  {
-    issue: 'Issue No. 24',
-    titlePrefix: 'Fall into',
-    titleAccent: 'another world.',
-    subtitle: 'Stories to cherish. Ideas to collect. Worlds to get lost in.',
-    image: '/images/clean_hero_window.jpg',
-    tagline: 'A curated universe of books, ideas & quieter days.',
-  },
-  {
-    issue: 'Issue No. 23',
-    titlePrefix: 'In the quiet of',
-    titleAccent: 'the midnight hour.',
-    subtitle: 'Gothic obsession, celestial wonders, and pages read past 2 AM.',
-    image: '/images/hero_issue_23_midnight.jpg',
-    tagline: 'Intellectual passion, mystery & candlelit soliloquies.',
-  },
-  {
-    issue: 'Issue No. 22',
-    titlePrefix: 'Ideas that shift',
-    titleAccent: 'your perspective.',
-    subtitle: 'Timeless philosophy, human experience, and mountain horizons.',
-    image: '/images/hero_issue_22_philosophy.jpg',
-    tagline: 'Clearer thinking, deep clarity & expansive views.',
-  },
-  {
-    issue: 'Issue No. 21',
-    titlePrefix: 'Quiet rituals &',
-    titleAccent: 'the craftsman’s desk.',
-    subtitle: 'Habits, deliberate focus, and timeless volumes bound in cloth.',
-    image: '/images/hero_issue_21_craft.jpg',
-    tagline: 'Refinement, tactile craft & intentional days.',
-  },
+  { title: 'Worlds to get lost in', books: ['before-the-coffee-gets-cold', 'babel', 'pachinko'] },
+  { title: 'Enduring classics', books: ['pride-and-prejudice', 'wuthering-heights', 'little-women'] },
+  { title: 'After dark', books: ['the-secret-history', 'frankenstein', 'jane-eyre'] },
+  { title: 'A new perspective', books: ['educated', 'meditations', 'sapiens'] },
 ];
 
 const GENRE_OPTIONS = [
@@ -88,6 +61,8 @@ const SORT_OPTIONS = [
 const Home = () => {
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState(false);
+  const catalogRequest = useRef(0);
   const [showType, setShowType] = useState('masonry'); // 'masonry' | 'shelf' | 'table'
   const [mainTab, setMainTab] = useState('discover'); // 'discover' | 'shelf'
   const [searchQuery, setSearchQuery] = useState('');
@@ -97,10 +72,13 @@ const Home = () => {
   const [sortBy, setSortBy] = useState('createdAt');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [genreOptions, setGenreOptions] = useState(GENRE_OPTIONS);
   const [totalBooks, setTotalBooks] = useState(0);
   const [issueIndex, setIssueIndex] = useState(0);
   const [isHeroHoverPaused, setIsHeroHoverPaused] = useState(false);
-  const [isCarouselPaused, setIsCarouselPaused] = useState(false);
+  const [isCarouselPaused, setIsCarouselPaused] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
   const [genreOpen, setGenreOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -108,6 +86,15 @@ const Home = () => {
   const [aiResults, setAiResults] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [showBlindDate, setShowBlindDate] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const { user } = useContext(AuthContext);
+
+  useEffect(() => {
+    if (user && !localStorage.getItem('pt_onboarding_done')) {
+      const timer = setTimeout(() => setShowOnboarding(true), 900);
+      return () => clearTimeout(timer);
+    }
+  }, [user]);
 
   const location = useLocation();
   const isInitialMount = useRef(true);
@@ -153,7 +140,7 @@ const Home = () => {
     if (isHeroHoverPaused || isCarouselPaused) return;
     const interval = setInterval(() => {
       setIssueIndex((prev) => (prev + 1) % EDITORIAL_ISSUES.length);
-    }, 5000);
+    }, 8000);
     return () => clearInterval(interval);
   }, [isHeroHoverPaused, isCarouselPaused]);
 
@@ -184,6 +171,7 @@ const Home = () => {
 
   const fetchBooks = useCallback(
     (silent = false) => {
+      const request = ++catalogRequest.current;
       if (!silent) setLoading(true);
       const params = {
         page,
@@ -194,16 +182,21 @@ const Home = () => {
       if (category && category !== 'All') params.category = category;
 
       bookService
-        .getAll(params)
+        .getAll(params, { fresh: silent })
         .then((response) => {
+          if (request !== catalogRequest.current) return;
+          setCatalogError(false);
           setBooks(response.data.data || []);
           setTotalPages(response.data.totalPages || 1);
           setTotalBooks(response.data.count || 0);
+          if (Array.isArray(response.data.categories)) setGenreOptions(['All', ...response.data.categories.filter((genre) => genre !== 'All')]);
           setLoading(false);
           isInitialMount.current = false;
         })
         .catch((error) => {
+          if (request !== catalogRequest.current) return;
           console.error('Error fetching books:', error);
+          if (!silent) setCatalogError(true);
           setLoading(false);
         });
     },
@@ -265,6 +258,7 @@ const Home = () => {
   };
 
   const handleMoodSelect = (mood) => {
+    document.getElementById('discovery-catalog')?.scrollIntoView();
     runViewTransition(() => {
       setAiResults(null);
       setMainTab('discover');
@@ -326,161 +320,81 @@ const Home = () => {
   }, [books, selectedMood, mainTab, readingList, aiResults]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-transparent transition-colors duration-300 relative overflow-x-hidden">
-      <Navbar totalBooks={totalBooks} />
+    <div className="catalog-page min-h-screen flex flex-col">
+      <Navbar />
 
-      <main className="flex-1 max-w-[1480px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
-        {/* Seamlessly Integrated Editorial Masthead Banner */}
-        <header
-          onMouseEnter={() => setIsHeroHoverPaused(true)}
-          onMouseLeave={() => setIsHeroHoverPaused(false)}
-          className="mb-4 rounded-2xl sm:rounded-3xl border border-[#DFCBB5] overflow-hidden shadow-[0_12px_36px_rgba(40,25,15,0.08)] relative group bg-[#FAF5EE]"
-        >
-          {/* Right Window Scene */}
-          <div className="absolute inset-y-0 right-0 w-full sm:w-[50%] md:w-[48%] lg:w-[46%] overflow-hidden pointer-events-none select-none">
-            <img
-              key={EDITORIAL_ISSUES[issueIndex].image}
-              src={EDITORIAL_ISSUES[issueIndex].image}
-              alt={EDITORIAL_ISSUES[issueIndex].titlePrefix}
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = '/images/clean_hero_window.jpg';
-              }}
-              className="hero-parallax-img w-full h-full object-cover object-left-top opacity-95 group-hover:scale-102 transition-all duration-700 animate-fade-in"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#FAF5EE] via-[#FAF5EE]/30 to-transparent pointer-events-none" />
-
-            <svg
-              className="absolute inset-y-0 left-0 h-full w-6 text-[#FAF5EE] fill-current pointer-events-none hidden sm:block"
-              preserveAspectRatio="none"
-              viewBox="0 0 20 100"
-              aria-hidden="true"
-            >
-              <path d="M0 0 C 7 12, 3 24, 8 36 C 14 48, 4 60, 9 72 C 15 84, 6 92, 10 100 L 0 100 Z" />
-            </svg>
+      <main className="catalog-main flex-1">
+        <header className="library-hero">
+          <div className="library-intro">
+            <h1>Find your next<br />{' '}<em>great read.</em></h1>
+            <p>Explore the library, save the books you love, and make time for the next chapter.</p>
+            <div className="library-hero-actions">
+              <a href="#discovery-catalog" className="library-primary">
+                Browse books <PiArrowRightBold aria-hidden="true" />
+              </a>
+              <button type="button" onClick={() => setShowBlindDate(true)}>
+                Surprise me <PiArrowRightBold aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
-          {/* Left Content Column */}
-          <div className="relative z-10 p-6 sm:p-8 lg:py-7 lg:px-10 max-w-xl xl:max-w-2xl min-h-[220px] sm:min-h-[235px] lg:min-h-[245px] flex flex-col justify-center">
-            <div className="flex items-center gap-2 mb-2 sm:mb-2.5">
-              <span className="h-[1px] w-6 bg-[#C6A16B]" />
-              <span className="text-[9px] sm:text-[10px] font-mono font-semibold uppercase tracking-[0.24em] text-[#8D263B]">
-                Digital Reading Journal &bull; {EDITORIAL_ISSUES[issueIndex].issue}
-              </span>
+          <div
+            className="library-display"
+            onMouseEnter={() => setIsHeroHoverPaused(true)}
+            onMouseLeave={() => setIsHeroHoverPaused(false)}
+            onFocus={() => setIsHeroHoverPaused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setIsHeroHoverPaused(false);
+            }}
+          >
+            <div className="library-display-top">
+              <span>From the shelves</span>
+              <PiBooksBold aria-hidden="true" />
             </div>
-
-            <h1
-              key={`title-${issueIndex}`}
-              className="font-serif text-2xl sm:text-3xl lg:text-[34px] xl:text-[38px] font-bold text-[#2A1E17] tracking-tight leading-[1.15] mb-2 animate-fade-in"
-            >
-              {EDITORIAL_ISSUES[issueIndex].titlePrefix}{' '}
-              <span className="italic font-normal text-[#8D263B]">
-                {EDITORIAL_ISSUES[issueIndex].titleAccent}
-              </span>
-            </h1>
-
-            <p
-              key={`sub-${issueIndex}`}
-              className="text-xs sm:text-[12.5px] text-[#7A6C60] font-serif italic mt-0 mb-4 sm:mb-5 leading-relaxed max-w-lg animate-fade-in line-clamp-2"
-            >
-              {EDITORIAL_ISSUES[issueIndex].subtitle}
-            </p>
-
-            <div className="flex items-center gap-4 sm:gap-5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  const el = document.getElementById('discovery-catalog');
-                  el?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="foil-sheen anim-spring-press group relative inline-flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-2.5 rounded-full bg-gradient-to-r from-[#7D1D2D] to-[#6B1829] hover:from-[#8D263B] hover:to-[#7B1D30] text-[#FFFDF9] font-serif text-xs sm:text-[13px] font-medium tracking-wide shadow-[0_4px_12px_rgba(125,29,45,0.3)] hover:shadow-[0_6px_16px_rgba(125,29,45,0.4)] transition-all duration-200 cursor-pointer"
-              >
-                <span>Start Exploring</span>
-                <PiArrowRightBold className="text-xs transition-transform duration-200 group-hover:translate-x-1" />
-              </button>
-
-              <div className="hidden sm:flex items-center gap-3 pl-1">
-                <span className="h-5 w-[1px] bg-[#DFCBB5]" aria-hidden="true" />
-                <span className="text-[9.5px] sm:text-[10px] font-mono text-[#7A6C60] uppercase tracking-wider max-w-[240px] leading-relaxed truncate">
-                  {EDITORIAL_ISSUES[issueIndex].tagline}
-                </span>
+            <BookCoverStack key={issueIndex} books={EDITORIAL_ISSUES[issueIndex].books} />
+            <div className="library-display-bottom">
+              <p>{EDITORIAL_ISSUES[issueIndex].title}</p>
+              <div className="library-carousel-controls" aria-label="Featured shelves">
+                {EDITORIAL_ISSUES.map(({ title }, idx) => (
+                  <button
+                    key={title}
+                    type="button"
+                    onClick={() => {
+                    setIssueIndex(idx);
+                    setIsCarouselPaused(true);
+                  }}
+                    aria-label={title}
+                    aria-pressed={issueIndex === idx}
+                  ><span /></button>
+                ))}
+                <button
+                  type="button"
+                  aria-label={isCarouselPaused ? 'Resume shelf rotation' : 'Pause shelf rotation'}
+                  onClick={() => setIsCarouselPaused((paused) => !paused)}
+                >
+                  {isCarouselPaused ? <PiPlayBold /> : <PiPauseBold />}
+                </button>
               </div>
             </div>
           </div>
-
-          {/* Crimson Wax Seal */}
-          <button
-            type="button"
-            onClick={() => setShowBlindDate(true)}
-            className="hidden md:block absolute bottom-5 sm:bottom-7 left-[50%] lg:left-[52%] -translate-x-1/2 z-20 pointer-events-auto select-none group/seal cursor-pointer"
-            title="Open Blind Date Mystery Volume"
-            aria-label="Open Blind Date Mystery Volume"
-          >
-            <img
-              src="/images/clean_wax_seal.png"
-              alt="PageTurner Crimson Wax Seal"
-              className="w-11 h-11 sm:w-12 sm:h-12 object-contain drop-shadow-[0_4px_12px_rgba(40,10,15,0.4)] transition-all duration-300 group-hover/seal:scale-110 group-hover/seal:rotate-6 group-hover/seal:drop-shadow-[0_8px_20px_rgba(141,38,59,0.5)]"
-            />
-          </button>
         </header>
 
-        {/* Interactive Carousel Pagination Dots + Accessible Pause/Play Control (WCAG 2.2.2) */}
-        <div
-          onMouseEnter={() => setIsHeroHoverPaused(true)}
-          onMouseLeave={() => setIsHeroHoverPaused(false)}
-          className="flex items-center justify-center gap-2.5 mt-2 mb-8"
-          aria-label="Select Editorial Issue"
-        >
-          {EDITORIAL_ISSUES.map((iss, idx) => (
-            <button
-              key={iss.issue}
-              type="button"
-              onClick={() => setIssueIndex(idx)}
-              title={`Switch to ${iss.issue}: ${iss.titlePrefix} ${iss.titleAccent}`}
-              className={`transition-all duration-500 ease-out cursor-pointer ${
-                issueIndex === idx
-                  ? 'w-7 h-2.5 rounded-full bg-[#3B2219] shadow-xs ring-2 ring-[#C6A16B]/30'
-                  : 'w-2.5 h-2.5 rounded-full border border-[#8C7667] bg-transparent hover:bg-[#8C7667]/40'
-              }`}
-              aria-label={iss.issue}
-            />
-          ))}
-
-          <button
-            type="button"
-            onClick={() => setIsCarouselPaused((p) => !p)}
-            aria-label={isCarouselPaused ? 'Play editorial issue rotation' : 'Pause editorial issue rotation'}
-            title={isCarouselPaused ? 'Resume rotation' : 'Pause rotation'}
-            className="ml-2 w-6 h-6 rounded-full border border-[#DFCBB5] bg-[#FFFDFA] hover:border-[#8D263B] text-[#5C4F46] hover:text-[#8D263B] flex items-center justify-center text-[10px] transition-colors cursor-pointer"
-          >
-            {isCarouselPaused ? <PiPlayBold /> : <PiPauseBold />}
-          </button>
+        <div id="discovery-catalog" className="library-section-title">
+          <div>
+            <h2>{mainTab === 'shelf' ? 'My shelf' : 'Browse the library'}</h2>
+            {!loading && <p>{mainTab === 'shelf' ? savedCount : totalBooks} books</p>}
+          </div>
+          <a href="#curated-collections">Explore collections <PiArrowRightBold aria-hidden="true" /></a>
         </div>
 
-        {/* Curated Atmospheric Collections */}
-        <CuratedCollectionTiles
-          selectedMood={selectedMood}
-          onSelectMood={handleMoodSelect}
-          onClearMood={() => {
-            runViewTransition(() => {
-              setSelectedMood(null);
-              setCategory('All');
-            });
-          }}
-          totalBooks={totalBooks}
-        />
-
-        {/* Blind Date with a Book Spotlight Invitation Banner */}
-        <BlindDateBanner books={books} />
-
-        {/* Pinterest-Style Sticky Discovery Filter & Search Ribbon */}
+        {/* Pinterest-Style Discovery Filter & Search Ribbon */}
         <section
-          id="discovery-catalog"
-          className="mb-6 scroll-mt-24 scroll-reveal-section sticky top-[76px] z-30 bg-[#F7F3EC]/94 backdrop-blur-md py-3 px-3 sm:px-4 rounded-2xl border border-[#E8DED1]/80 shadow-[0_6px_24px_rgba(48,42,39,0.05)] transition-all space-y-3"
+          aria-label="Catalog filters"
+          className="library-filters mb-6 scroll-mt-24 scroll-reveal-section relative z-20 bg-[#FFFDF9]/90 backdrop-blur-md py-3 px-3 sm:px-4 rounded-2xl border border-[#E5D7C2]/90 shadow-[0_6px_24px_rgba(48,34,28,0.05)] transition-all space-y-3"
         >
           {/* Row 1: Primary Tabs + Spacious Search + Sort + Layout Switcher */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            {/* Left Cluster: All Stories / My Shelf */}
+            {/* Left Cluster: All books / My Shelf */}
             <div className="flex items-center gap-2 flex-shrink-0">
               <button
                 type="button"
@@ -491,7 +405,7 @@ const Home = () => {
                     : 'bg-[#FFFDFA] text-[#302A27] hover:text-[#8D263B] border border-[#E8DED1]'
                 }`}
               >
-                All Stories
+                All books
               </button>
 
               <button
@@ -523,14 +437,15 @@ const Home = () => {
 
             {/* Right Cluster: Spacious Search + Genre Menu + Sort + View Switcher */}
             <div className="flex items-center gap-2 flex-wrap justify-end">
-              <div className="relative flex-1 min-w-[210px] sm:w-72 lg:w-80 sm:flex-none group/search">
+              <div className="library-search relative flex-1 min-w-[210px] sm:w-72 lg:w-80 sm:flex-none group/search">
                 <PiMagnifyingGlassBold className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#81766D] group-focus-within/search:text-[#8D263B] text-xs pointer-events-none transition-colors" />
                 <input
+                  aria-label="Search the catalog"
                   type="text"
                   placeholder={
                     aiSearchMode
                       ? 'Describe a mood, theme, or vibe...'
-                      : 'Search title, author, or vibe...'
+                      : 'Search by title or author'
                   }
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -601,7 +516,7 @@ const Home = () => {
                     <div className="px-3 py-1 text-[10px] font-mono text-[#8C7E72] uppercase tracking-wider font-semibold border-b border-[#EFE8DC] mb-1">
                       Literary Genres
                     </div>
-                    {GENRE_OPTIONS.map((g) => {
+                    {genreOptions.map((g) => {
                       const isSelected = category === g;
                       return (
                         <button
@@ -691,7 +606,7 @@ const Home = () => {
                 <button
                   type="button"
                   onClick={() => runViewTransition(() => setShowType('masonry'))}
-                  title="Pinterest Masonry Gallery"
+                  title="Cover gallery"
                   className={`flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-sans font-medium transition-all cursor-pointer ${
                     showType === 'masonry'
                       ? 'bg-[#292522] text-[#FFFDF9] shadow-2xs'
@@ -704,7 +619,7 @@ const Home = () => {
                 <button
                   type="button"
                   onClick={() => runViewTransition(() => setShowType('shelf'))}
-                  title="Oak Hardwood Bookshelf"
+                  title="Bookshelf view"
                   className={`flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-sans font-medium transition-all cursor-pointer ${
                     showType === 'shelf'
                       ? 'bg-[#292522] text-[#FFFDF9] shadow-2xs'
@@ -712,7 +627,7 @@ const Home = () => {
                   }`}
                 >
                   <PiBooksBold className="text-sm text-[#C6A16B]" />
-                  <span className="hidden lg:inline">Oak Shelf</span>
+                  <span className="hidden lg:inline">Shelf</span>
                 </button>
                 <button
                   type="button"
@@ -733,12 +648,13 @@ const Home = () => {
 
           {/* Row 2: Unclipped Pinterest Category Pills Strip */}
           <div className="pt-2.5 border-t border-[#E8DED1]/70 flex items-center gap-2 overflow-x-auto scrollbar-none">
-            {GENRE_OPTIONS.map((g) => {
+            {genreOptions.map((g, idx) => {
               const active = mainTab === 'discover' && category === g && !selectedMood;
               return (
                 <button
                   key={g}
                   type="button"
+                  style={{ '--stagger-index': idx }}
                   onClick={() => {
                     runViewTransition(() => {
                       setMainTab('discover');
@@ -748,13 +664,13 @@ const Home = () => {
                       setPage(1);
                     });
                   }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all cursor-pointer flex-shrink-0 ${
+                  className={`anim-pill-bounce anim-stagger-slide px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer flex-shrink-0 ${
                     active
                       ? 'bg-[#8D263B] text-[#FFFDFA] shadow-2xs font-semibold'
                       : 'bg-[#FFFDFA] text-[#5C4F46] hover:text-[#8D263B] border border-[#E8DED1] hover:border-[#C6A16B]'
                   }`}
                 >
-                  {g === 'All' ? 'For You' : g}
+                  {g === 'All' ? 'All genres' : g}
                 </button>
               );
             })}
@@ -821,7 +737,12 @@ const Home = () => {
         </section>
 
         {/* Pinterest-Inspired Organic Gallery */}
-        {loading ? (
+        {catalogError && !loading && mainTab !== 'shelf' && !aiResults ? (
+          <div className="library-empty">
+            <p role="status">The catalog could not be loaded.</p>
+            <button className="library-retry" type="button" onClick={() => fetchBooks()}>Try again</button>
+          </div>
+        ) : loading ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5 py-4">
             {Array.from({ length: 10 }).map((_, i) => (
               <div
@@ -848,17 +769,7 @@ const Home = () => {
             ) : showType === 'shelf' ? (
               <BookSpineShelf books={displayedBooks} />
             ) : (
-              <BooksMasonry
-                books={displayedBooks}
-                aiMatchMap={aiMatchMap}
-                isCollectionActive={Boolean(
-                  selectedMood ||
-                    (category && category !== 'All') ||
-                    debouncedSearch ||
-                    aiResults ||
-                    mainTab === 'shelf'
-                )}
-              />
+              <BooksMasonry books={displayedBooks} aiMatchMap={aiMatchMap} />
             )}
 
             {/* Pagination Controls */}
@@ -910,10 +821,23 @@ const Home = () => {
               onClick={clearAllFilters}
               className="px-4 py-2 rounded-full btn-burgundy text-xs cursor-pointer"
             >
-              {mainTab === 'shelf' ? 'Explore All Stories' : 'Reset All Filters'}
+              {mainTab === 'shelf' ? 'Explore All books' : 'Reset All Filters'}
             </button>
           </div>
         )}
+
+        <div className="library-collections">
+          <CuratedCollectionTiles
+            selectedMood={selectedMood}
+            onSelectMood={handleMoodSelect}
+            onClearMood={() => {
+              runViewTransition(() => {
+                setSelectedMood(null);
+                setCategory('All');
+              });
+            }}
+          />
+        </div>
 
         {/* Blind Date with a Book Interactive Modal */}
         <BlindDateModal
@@ -945,6 +869,16 @@ const Home = () => {
           </button>
         </div>
       </main>
+
+      <OnboardingTastingModal
+        isOpen={showOnboarding}
+        onClose={() => setShowOnboarding(false)}
+        onComplete={({ genres }) => {
+          if (genres?.[0]) {
+            setCategory(genres[0]);
+          }
+        }}
+      />
 
       <Footer />
     </div>

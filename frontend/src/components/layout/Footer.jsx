@@ -1,122 +1,118 @@
-import React, { useEffect, useState, useContext } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PiBooksBold, PiFileArrowDownBold, PiBookmarkSimpleBold, PiSparkleBold, PiHeartBold } from 'react-icons/pi';
+import { PiArrowRightBold, PiArrowUpBold, PiBookOpenBold } from 'react-icons/pi';
 import { systemService, bookService } from '../../services/api';
 import { ReadingListContext } from '../../context/ReadingListContext';
 
+import { useSiteSettings } from '../../context/useSiteSettings';
+
+const LINKS = [
+  ['/', 'Discover'],
+  ['/community', 'Community'],
+  ['/lists', 'Reading lists'],
+  ['/book-dna', 'Book DNA'],
+  ['/wrapped', 'Reading Wrapped'],
+  ['/reading-desk', 'Reading Desk'],
+  ['/pricing', 'Membership'],
+];
+
+const MOODS = [
+  ['dark-academia', 'Dark academia'],
+  ['mind-bending', 'Mind-bending'],
+  ['ideas-startups', 'Ideas & craft'],
+  ['late-night', 'Late-night reads'],
+  ['perspective-shifts', 'New perspectives'],
+  ['personal-growth', 'Personal growth'],
+];
+
+const QUOTES = [
+  ['I have always imagined that Paradise will be a kind of library.', 'Jorge Luis Borges'],
+  ['A room without books is like a body without a soul.', 'Cicero'],
+  ['Books are mirrors: you only see in them what you already have inside you.', 'Carlos Ruiz Zafón'],
+  ['If you only read the books that everyone else is reading, you can only think what everyone else is thinking.', 'Haruki Murakami'],
+];
+
 const Footer = () => {
-  const [healthStatus, setHealthStatus] = useState('checking...');
-  const { setIsDrawerOpen } = useContext(ReadingListContext);
+  const { newsletterOpen } = useSiteSettings();
+  const [health, setHealth] = useState('');
+  const [email, setEmail] = useState('');
+  const [status, setStatus] = useState('idle');
+  const [quoteIndex, setQuoteIndex] = useState(0);
+  const { setIsDrawerOpen, readingList } = useContext(ReadingListContext);
 
   useEffect(() => {
     systemService.getHealth()
-      .then((res) => {
-        setHealthStatus(res.data?.status === 'healthy' ? 'Catalog Engine Live' : 'Degraded');
-      })
-      .catch(() => setHealthStatus('Catalog Offline'));
+      .then(({ data }) => setHealth(data.status === 'healthy' ? 'Online' : 'Degraded'))
+      .catch(() => setHealth('Offline'));
   }, []);
 
+  const subscribe = async (event) => {
+    event.preventDefault();
+    setStatus('saving');
+    try {
+      await systemService.subscribeToDispatch(email);
+      setEmail('');
+      setStatus('saved');
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  const [quote, author] = QUOTES[quoteIndex];
+
   return (
-    <footer className="bg-[#F0E9DE] text-[#81766D] border-t border-[#E8DED1] mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-10">
-          {/* Brand Colophon */}
-          <div className="md:col-span-2">
-            <Link to="/" className="inline-block mb-3 group/logo cursor-pointer" title="PageTurner">
-              <img
-                src="/images/pageturner-full-transparent.png"
-                alt="PageTurner"
-                className="h-16 sm:h-20 w-auto object-contain transition-transform duration-300 group-hover/logo:scale-105 filter drop-shadow-[0_2px_8px_rgba(60,30,15,0.12)]"
+    <footer className="library-footer">
+      <div className="library-footer-inner">
+        <div className="library-footer-grid">
+          <div>
+            <Link to="/" className="library-brand"><span><PiBookOpenBold aria-hidden="true" /></span>PageTurner</Link>
+            <blockquote>“{quote}”<cite>{author}</cite></blockquote>
+            <button type="button" onClick={() => setQuoteIndex((index) => (index + 1) % QUOTES.length)}>
+              Next quote <PiArrowRightBold aria-hidden="true" />
+            </button>
+          </div>
+          <nav aria-label="Footer navigation">
+            <h2>Explore</h2>
+            {LINKS.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
+            <button type="button" onClick={() => setIsDrawerOpen(true)}>My shelf ({readingList?.length || 0})</button>
+          </nav>
+          <nav aria-label="Reading collections">
+            <h2>Collections</h2>
+            {MOODS.map(([mood, label]) => <Link key={mood} to={`/?mood=${mood}`}>{label}</Link>)}
+            <a href={bookService.getExportCsvUrl()} download>Export catalog CSV</a>
+          </nav>
+          <form onSubmit={subscribe}>
+            <label htmlFor="dispatch-email">Sunday Reading Dispatch</label>
+            <div className="library-email">
+              <input
+                type="email"
+                id="dispatch-email"
+                placeholder="Email address"
+                autoComplete="email"
+                value={email}
+                required
+                disabled={!newsletterOpen}
+                maxLength={254}
+                onChange={(event) => setEmail(event.target.value)}
               />
-            </Link>
-            <p className="text-xs text-[#81766D] leading-relaxed max-w-sm mb-4">
-              An art-directed digital literary boutique and discovery sanctuary. Designed for curious readers, thoughtful collectors, and seekers of timeless narratives.
+              <button type="submit" disabled={!newsletterOpen || status === 'saving'} aria-label="Subscribe">
+                <PiArrowRightBold aria-hidden="true" />
+              </button>
+            </div>
+            <p role="status">
+              {!newsletterOpen && 'Newsletter signup is temporarily closed.'}
+              {newsletterOpen && status === 'saved' && 'You’re on the mailing list.'}
+              {newsletterOpen && status === 'error' && 'Couldn’t save your signup. Please try again.'}
+              {newsletterOpen && status === 'saving' && 'Saving…'}
             </p>
-            <div className="flex items-center gap-2.5 text-xs">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-[#879783]/15 text-[#6B7A67] border border-[#879783]/30">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#879783] animate-pulse"></span>
-                {healthStatus}
-              </span>
-              <span className="text-[#81766D]/70 font-mono text-[11px]">&bull; MongoDB &bull; Node.js</span>
-            </div>
-          </div>
-
-          {/* Navigation */}
-          <div>
-            <h4 className="font-serif text-sm font-medium text-[#302A27] uppercase tracking-wider mb-3.5">
-              Sanctuary
-            </h4>
-            <ul className="space-y-2 text-xs font-normal">
-              <li>
-                <Link to="/" className="text-[#81766D] hover:text-[#8D263B] transition-colors">
-                  Visual Discovery Masonry
-                </Link>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setIsDrawerOpen(true)}
-                  className="text-[#81766D] hover:text-[#8D263B] transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <PiBookmarkSimpleBold className="text-[#8D263B]" />
-                  <span>Personal Reading Shelf</span>
-                </button>
-              </li>
-              <li>
-                <Link
-                  to="/#curated-collections"
-                  className="text-[#81766D] hover:text-[#8D263B] transition-colors"
-                >
-                  Curated Moodboards
-                </Link>
-              </li>
-              <li>
-                <a 
-                  href={bookService.getExportCsvUrl()} 
-                  download 
-                  className="text-[#81766D] hover:text-[#8D263B] transition-colors flex items-center gap-1.5"
-                >
-                  <PiFileArrowDownBold className="text-[#81766D]" />
-                  <span>Export CSV Archive</span>
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Atmospheres */}
-          <div>
-            <h4 className="font-serif text-sm font-medium text-[#302A27] uppercase tracking-wider mb-3.5">
-              Atmospheres
-            </h4>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: 'dark-academia', label: 'Dark Academia' },
-                { id: 'mind-bending', label: 'Mind-Bending Fiction' },
-                { id: 'ideas-startups', label: 'Ideas & Startups' },
-                { id: 'late-night', label: 'Late-Night Reads' },
-                { id: 'perspective-shifts', label: 'Perspective Shifts' },
-                { id: 'personal-growth', label: 'Personal Growth' },
-              ].map((mood) => (
-                <Link
-                  key={mood.id}
-                  to={`/?mood=${mood.id}`}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFFDFA] text-[#4A423E] border border-[#E8DED1] hover:border-[#8D263B]/40 hover:text-[#8D263B] cute-pill-hover cursor-pointer"
-                >
-                  {mood.label}
-                </Link>
-              ))}
-            </div>
-          </div>
+          </form>
         </div>
-
-        {/* Bottom Colophon Bar */}
-        <div className="pt-6 border-t border-[#E8DED1] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#81766D]">
-          <p className="flex items-center gap-1">
-            &copy; {new Date().getFullYear()} PageTurner &bull; Crafted with devotion by <strong className="text-[#302A27] font-medium ml-1">Nikhil Sehgal</strong>
-          </p>
-          <div className="flex items-center gap-2 text-[11px] font-mono text-[#81766D]/80">
-            <span>Stories to cherish &bull; Ideas to keep</span>
-          </div>
+        <div className="library-footer-end">
+          <small>© {new Date().getFullYear()} PageTurner · Nikhil Sehgal</small>
+          <span>{health && `Service ${health.toLowerCase()}`}</span>
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+            Back to top <PiArrowUpBold aria-hidden="true" />
+          </button>
         </div>
       </div>
     </footer>

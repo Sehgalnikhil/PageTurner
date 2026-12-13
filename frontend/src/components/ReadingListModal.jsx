@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect, useMemo } from 'react';
+import { useContext, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PiXBold,
@@ -30,7 +30,7 @@ const getStatusBadgeStyle = (status = 'want-to-read') => {
       return 'bg-emerald-50 text-emerald-800 border-emerald-200';
     case 'want-to-read':
     default:
-      return 'bg-[#F7F3EC] text-[#81766D] border-[#E8DED1]';
+      return 'bg-[var(--library-mat)] text-[var(--library-muted)] border-[var(--library-line)]';
   }
 };
 
@@ -94,7 +94,48 @@ const ReadingListModal = () => {
   const [activeMenuId, setActiveMenuId] = useState(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showBookplate, setShowBookplate] = useState(false);
-  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'spines'
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'boards' | 'spines'
+  const [boards, setBoards] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('pt_shelf_boards') || 'null');
+      return Array.isArray(saved) && saved.length > 0
+        ? saved
+        : ['To Read Next', 'Rainy Evenings', 'All-Time Favorites'];
+    } catch {
+      return ['To Read Next', 'Rainy Evenings', 'All-Time Favorites'];
+    }
+  });
+  const [bookBoardMap, setBookBoardMap] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('pt_shelf_board_map') || '{}') || {};
+    } catch {
+      return {};
+    }
+  });
+  const [selectedBoard, setSelectedBoard] = useState(null);
+  const [newBoardName, setNewBoardName] = useState('');
+
+  const handleAssignBoard = (bookId, boardName) => {
+    setBookBoardMap((prev) => {
+      const next = { ...prev, [bookId]: boardName };
+      try {
+        localStorage.setItem('pt_shelf_board_map', JSON.stringify(next));
+      } catch { /* ignore storage errors */ }
+      return next;
+    });
+  };
+
+  const handleCreateBoard = (e) => {
+    e.preventDefault();
+    const trimmed = newBoardName.trim();
+    if (!trimmed || boards.includes(trimmed)) return;
+    const next = [...boards, trimmed];
+    setBoards(next);
+    setNewBoardName('');
+    try {
+      localStorage.setItem('pt_shelf_boards', JSON.stringify(next));
+    } catch { /* ignore storage errors */ }
+  };
 
   const navigate = useNavigate();
 
@@ -233,45 +274,28 @@ const ReadingListModal = () => {
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex">
-        <div className="w-screen max-w-[520px] bg-[#F7F3EC] border-l border-[#E8DED1] shadow-2xl flex flex-col relative overflow-hidden text-[#302A27] animate-drawer-in">
+        <div className="library-drawer-panel w-screen max-w-[520px] bg-[var(--library-mat)] border-l border-[var(--library-line)] shadow-2xl flex flex-col relative overflow-hidden text-[var(--library-ink)] animate-drawer-in">
           
           {/* 1. EDITORIAL HEADER WITH MOODBOARD COLLAGE */}
-          <header className="px-6 pt-7 pb-4 bg-[#F7F3EC] relative overflow-hidden border-b border-[#E8DED1]/80">
-            {/* Aesthetic moodboard background collage fading into ivory */}
-            <div className="absolute top-0 right-0 w-64 h-48 pointer-events-none select-none overflow-hidden z-0">
-              <img
-                src="/images/hero-moodboard.jpg"
-                alt=""
-                className="w-full h-full object-cover object-top opacity-70 mix-blend-multiply"
-              />
-              <div className="absolute inset-0 bg-gradient-to-l from-transparent via-[#F7F3EC]/60 to-[#F7F3EC]" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#F7F3EC] via-[#F7F3EC]/40 to-transparent" />
-            </div>
-
+          <header className="library-drawer-header px-6 pt-7 pb-4 bg-[var(--library-mat)] relative overflow-hidden border-b border-[#E8DED1]/80">
             {/* Discreet Circular Close Button */}
             <button
               type="button"
               onClick={() => setIsDrawerOpen(false)}
               aria-label="Close shelf drawer"
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-700 hover:text-stone-900 border border-[#E8DED1] shadow-2xs flex items-center justify-center transition-all hover:scale-105 active:scale-95 z-10"
+              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-700 hover:text-stone-900 border border-[var(--library-line)] shadow-2xs flex items-center justify-center transition-all hover:scale-105 active:scale-95 z-10"
             >
               <PiXBold className="text-sm" />
             </button>
 
             {/* Header Content */}
             <div className="relative z-10 pr-10">
-              <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#8D263B] font-bold block mb-1.5">
-                YOUR PRIVATE LIBRARY
-              </span>
               <h2
                 id="shelf-drawer-title"
-                className="font-serif text-[34px] sm:text-[38px] font-bold text-[#302A27] tracking-tight leading-none"
+                className="font-serif text-[34px] sm:text-[38px] font-bold text-[var(--library-ink)] tracking-tight leading-none"
               >
-                My Reading Shelf.
+                My Shelf
               </h2>
-              <p className="font-serif italic text-sm text-[#81766D] mt-1.5">
-                Books you&apos;ve chosen to keep close.
-              </p>
             </div>
 
             {/* 2. REFINED READING STATUS NAVIGATION */}
@@ -286,20 +310,21 @@ const ReadingListModal = () => {
                 return (
                   <button
                     key={tab.id}
+                    aria-pressed={isActive}
                     type="button"
                     onClick={() => setActiveFilter(tab.id)}
                     className={`h-9 px-2.5 rounded-lg transition-all duration-180 flex items-center justify-between text-xs font-medium border ${
                       isActive
                         ? 'bg-[#8D263B] text-white border-[#8D263B] shadow-2xs'
-                        : 'bg-[#FFFDFA] hover:bg-white text-[#302A27] border-[#E8DED1]'
+                        : 'bg-[var(--library-white)] hover:bg-white text-[var(--library-ink)] border-[var(--library-line)]'
                     }`}
                   >
                     <span className="truncate text-[11px] font-semibold">{tab.label}</span>
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ml-1 flex-shrink-0 ${
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold ml-1 flex-shrink-0 ${
                         isActive
                           ? 'bg-white text-[#8D263B]'
-                          : 'bg-[#F7F3EC] text-[#81766D]'
+                          : 'bg-[var(--library-mat)] text-[var(--library-muted)]'
                       }`}
                     >
                       {tab.count}
@@ -318,8 +343,9 @@ const ReadingListModal = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search your shelf..."
-                  className="w-full h-10 pl-9 pr-7 text-xs bg-white border border-[#E8DED1] rounded-lg text-[#302A27] placeholder-[#81766D]/70 focus:outline-none focus:border-[#8D263B] transition-colors"
+                  aria-label="Search your shelf"
+                  placeholder="Search your shelf…"
+                  className="w-full h-10 pl-9 pr-7 text-xs bg-white border border-[var(--library-line)] rounded-lg text-[var(--library-ink)] placeholder-[#81766D]/70 focus:outline-none focus:border-[#8D263B] transition-colors"
                 />
                 {searchQuery && (
                   <button
@@ -346,7 +372,7 @@ const ReadingListModal = () => {
                   className={`w-10 h-10 rounded-lg border flex items-center justify-center transition-colors ${
                     selectedCategory !== 'all' || viewMode === 'spines'
                       ? 'bg-[#F4E8E6] text-[#8D263B] border-[#8D263B]/40'
-                      : 'bg-white text-stone-600 border-[#E8DED1] hover:bg-[#F7F3EC]'
+                      : 'bg-white text-stone-600 border-[var(--library-line)] hover:bg-[var(--library-mat)]'
                   }`}
                 >
                   <PiSlidersHorizontalBold className="text-base" />
@@ -356,9 +382,9 @@ const ReadingListModal = () => {
                 {showFilterMenu && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute right-0 top-full mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-[#E8DED1] py-2 z-30 text-xs text-[#302A27] animate-in fade-in zoom-in-95"
+                    className="absolute right-0 top-full mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-[var(--library-line)] py-2 z-30 text-xs text-[var(--library-ink)] animate-in fade-in zoom-in-95"
                   >
-                    <div className="px-3 py-1 text-[10px] font-mono text-[#81766D] uppercase tracking-wider border-b border-[#F7F3EC]">
+                    <div className="px-3 py-1 text-[10px] font-mono text-[var(--library-muted)] uppercase tracking-wider border-b border-[#F7F3EC]">
                       Display Mode
                     </div>
                     <div className="p-1.5 flex gap-1">
@@ -388,7 +414,7 @@ const ReadingListModal = () => {
                       </button>
                     </div>
 
-                    <div className="px-3 pt-2 pb-1 text-[10px] font-mono text-[#81766D] uppercase tracking-wider border-t border-[#F7F3EC]">
+                    <div className="px-3 pt-2 pb-1 text-[10px] font-mono text-[var(--library-muted)] uppercase tracking-wider border-t border-[#F7F3EC]">
                       Filter by Genre
                     </div>
                     <div className="max-h-40 overflow-y-auto py-1">
@@ -400,7 +426,7 @@ const ReadingListModal = () => {
                             setSelectedCategory(cat);
                             setShowFilterMenu(false);
                           }}
-                          className="w-full text-left px-3 py-1.5 hover:bg-[#F7F3EC] flex items-center justify-between text-xs"
+                          className="w-full text-left px-3 py-1.5 hover:bg-[var(--library-mat)] flex items-center justify-between text-xs"
                         >
                           <span className="capitalize">{cat === 'all' ? 'All Genres' : cat}</span>
                           {selectedCategory === cat && (
@@ -422,7 +448,7 @@ const ReadingListModal = () => {
                     setShowSortMenu((prev) => !prev);
                     setShowFilterMenu(false);
                   }}
-                  className="h-10 px-3 bg-white border border-[#E8DED1] rounded-lg text-xs font-medium text-[#302A27] flex items-center gap-1.5 hover:bg-[#F7F3EC] transition-colors whitespace-nowrap"
+                  className="h-10 px-3 bg-white border border-[var(--library-line)] rounded-lg text-xs font-medium text-[var(--library-ink)] flex items-center gap-1.5 hover:bg-[var(--library-mat)] transition-colors whitespace-nowrap"
                 >
                   <span>{getSortLabel(sortBy)}</span>
                   <PiCaretDownBold className="text-stone-400 text-xs" />
@@ -432,7 +458,7 @@ const ReadingListModal = () => {
                 {showSortMenu && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute right-0 top-full mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-[#E8DED1] py-1.5 z-30 text-xs text-[#302A27] animate-in fade-in zoom-in-95"
+                    className="absolute right-0 top-full mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-[var(--library-line)] py-1.5 z-30 text-xs text-[var(--library-ink)] animate-in fade-in zoom-in-95"
                   >
                     {[
                       { key: 'recent', label: 'Recently Added' },
@@ -447,7 +473,7 @@ const ReadingListModal = () => {
                           setSortBy(option.key);
                           setShowSortMenu(false);
                         }}
-                        className="w-full text-left px-3 py-1.5 hover:bg-[#F7F3EC] flex items-center justify-between"
+                        className="w-full text-left px-3 py-1.5 hover:bg-[var(--library-mat)] flex items-center justify-between"
                       >
                         <span>{option.label}</span>
                         {sortBy === option.key && (
@@ -458,6 +484,31 @@ const ReadingListModal = () => {
                   </div>
                 )}
               </div>
+
+              {/* View Mode Pill: Cards | Boards | Spines */}
+              <div className="hidden sm:inline-flex rounded-lg bg-white border border-[var(--library-line)] p-0.5 text-[11px] flex-shrink-0">
+                {[
+                  { id: 'cards', label: 'Cards' },
+                  { id: 'boards', label: 'Boards' },
+                  { id: 'spines', label: 'Spines' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setViewMode(m.id);
+                      if (m.id !== 'boards') setSelectedBoard(null);
+                    }}
+                    className={`px-2 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                      viewMode === m.id
+                        ? 'bg-[#8D263B] text-white'
+                        : 'text-[var(--library-muted)] hover:text-[var(--library-ink)]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </header>
 
@@ -465,6 +516,100 @@ const ReadingListModal = () => {
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3 relative z-10">
             {viewMode === 'spines' ? (
               <BookSpineShelf books={sortedList} onSelectBook={handleBookNavigate} />
+            ) : viewMode === 'boards' ? (
+              <div className="space-y-4">
+                <form onSubmit={handleCreateBoard} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newBoardName}
+                    onChange={(e) => setNewBoardName(e.target.value)}
+                    placeholder="Create a new shelf board (e.g. Cozy Winter)..."
+                    className="flex-1 h-9 px-3 rounded-lg bg-white border border-[var(--library-line)] text-xs text-[var(--library-ink)] focus:outline-none focus:border-[#8D263B]"
+                  />
+                  <button
+                    type="submit"
+                    className="h-9 px-3.5 rounded-lg bg-[#8D263B] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    + Board
+                  </button>
+                </form>
+
+                {selectedBoard ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-serif font-bold text-base text-[var(--library-ink)]">{selectedBoard}</h3>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBoard(null)}
+                        className="text-xs text-[#8D263B] font-semibold cursor-pointer hover:underline"
+                      >
+                        &larr; All Boards
+                      </button>
+                    </div>
+                    {readingList.filter((b) => bookBoardMap[b._id] === selectedBoard).length === 0 ? (
+                      <p className="text-xs font-serif italic text-[var(--library-muted)] py-6 text-center">
+                        No books pinned to &ldquo;{selectedBoard}&rdquo; yet. Use the board dropdown on any saved card to pin books here.
+                      </p>
+                    ) : (
+                      readingList
+                        .filter((b) => bookBoardMap[b._id] === selectedBoard)
+                        .map((b) => (
+                          <div
+                            key={b._id}
+                            onClick={() => handleBookNavigate(b._id)}
+                            className="p-3 rounded-xl bg-white border border-[var(--library-line)] flex items-center gap-3 cursor-pointer hover:border-[#8D263B]"
+                          >
+                            <img
+                              src={getBookCoverUrl(b.image, b.title, b.isbn)}
+                              alt={b.title}
+                              className="w-10 h-14 rounded object-cover flex-shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <h4 className="font-serif font-bold text-sm text-[var(--library-ink)] truncate">{b.title}</h4>
+                              <p className="text-xs text-[var(--library-muted)] truncate">{b.author}</p>
+                            </div>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {boards.map((board) => {
+                      const pinned = readingList.filter((b) => bookBoardMap[b._id] === board);
+                      return (
+                        <button
+                          key={board}
+                          type="button"
+                          onClick={() => setSelectedBoard(board)}
+                          className="rounded-2xl bg-[var(--library-white)] border border-[var(--library-line)] hover:border-[#8D263B] p-3 text-left transition-all cursor-pointer shadow-2xs group"
+                        >
+                          <div className="grid grid-cols-3 gap-1.5 h-20 mb-2.5 rounded-xl overflow-hidden bg-[#EFE7DB] p-1">
+                            {[0, 1, 2].map((slot) => {
+                              const item = pinned[slot];
+                              return item ? (
+                                <img
+                                  key={item._id}
+                                  src={getBookCoverUrl(item.image, item.title, item.isbn)}
+                                  alt={item.title}
+                                  className="w-full h-full object-cover rounded-lg"
+                                />
+                              ) : (
+                                <div key={slot} className="w-full h-full rounded-lg bg-[#E5DAC8]/60" />
+                              );
+                            })}
+                          </div>
+                          <h4 className="font-serif font-bold text-sm text-[var(--library-ink)] group-hover:text-[#8D263B] truncate">
+                            {board}
+                          </h4>
+                          <span className="text-[11px] font-mono text-[var(--library-muted)]">
+                            {pinned.length} {pinned.length === 1 ? 'book' : 'books'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             ) : (
               <>
                 {sortedList.length === 0 ? (
@@ -473,10 +618,10 @@ const ReadingListModal = () => {
                     <div className="w-14 h-14 rounded-full bg-[#F4E8E6] border border-[#8D263B]/20 text-[#8D263B] flex items-center justify-center mx-auto mb-3 shadow-2xs">
                       <PiBookOpenTextBold className="text-2xl" />
                     </div>
-                    <h3 className="font-serif text-lg font-bold text-[#302A27]">
+                    <h3 className="font-serif text-lg font-bold text-[var(--library-ink)]">
                       A little room for your next favorite.
                     </h3>
-                    <p className="text-xs text-[#81766D] mt-1.5 max-w-xs mx-auto leading-relaxed">
+                    <p className="text-xs text-[var(--library-muted)] mt-1.5 max-w-xs mx-auto leading-relaxed">
                       {readingList.length === 0
                         ? 'Click the bookmark ribbon on any book in the literary discovery catalog to curate your private reading sanctuary.'
                         : 'No saved volumes matched your current status or filter criteria.'}
@@ -503,13 +648,13 @@ const ReadingListModal = () => {
                     return (
                       <article
                         key={book._id}
-                        className="rounded-xl border border-[#E8DED1] bg-[#FFFDFA] p-4 transition-all hover:border-[#8D263B]/35 hover:shadow-2xs relative group/card"
+                        className="rounded-xl border border-[var(--library-line)] bg-[var(--library-white)] p-4 transition-all hover:border-[#8D263B]/35 hover:shadow-2xs relative group/card"
                       >
                         <div className="flex items-start gap-4">
                           {/* Book Cover Thumbnail */}
                           <div
                             onClick={() => handleBookNavigate(book._id)}
-                            className="w-20 sm:w-24 aspect-[2/3] rounded-md overflow-hidden flex-shrink-0 bg-[#F7F3EC] border border-[#E8DED1] shadow-2xs cursor-pointer group"
+                            className="w-20 sm:w-24 aspect-[2/3] rounded-md overflow-hidden flex-shrink-0 bg-[var(--library-mat)] border border-[var(--library-line)] shadow-2xs cursor-pointer group"
                           >
                             {imageUrl ? (
                               <img
@@ -540,7 +685,7 @@ const ReadingListModal = () => {
                               <div className="flex items-start justify-between gap-2">
                                 <h3
                                   onClick={() => handleBookNavigate(book._id)}
-                                  className="font-serif text-[16px] sm:text-[17px] font-bold text-[#302A27] leading-snug cursor-pointer hover:text-[#8D263B] transition-colors line-clamp-1"
+                                  className="font-serif text-[16px] sm:text-[17px] font-bold text-[var(--library-ink)] leading-snug cursor-pointer hover:text-[#8D263B] transition-colors line-clamp-1"
                                 >
                                   {book.title}
                                 </h3>
@@ -576,9 +721,9 @@ const ReadingListModal = () => {
                                     {isMenuOpen && (
                                       <div
                                         onClick={(e) => e.stopPropagation()}
-                                        className="absolute right-0 top-full mt-1 w-44 bg-white rounded-xl shadow-xl border border-[#E8DED1] py-1.5 z-30 text-xs text-[#302A27] animate-in fade-in zoom-in-95"
+                                        className="absolute right-0 top-full mt-1 w-44 bg-white rounded-xl shadow-xl border border-[var(--library-line)] py-1.5 z-30 text-xs text-[var(--library-ink)] animate-in fade-in zoom-in-95"
                                       >
-                                        <div className="px-3 py-1 text-[10px] font-mono text-[#81766D] uppercase tracking-wider border-b border-[#F7F3EC]">
+                                        <div className="px-3 py-1 text-[10px] font-mono text-[var(--library-muted)] uppercase tracking-wider border-b border-[#F7F3EC]">
                                           Reading Stage
                                         </div>
                                         <button
@@ -587,7 +732,7 @@ const ReadingListModal = () => {
                                             updateBookStatus(book._id, 'want-to-read');
                                             setActiveMenuId(null);
                                           }}
-                                          className="w-full text-left px-3 py-1.5 hover:bg-[#F7F3EC] flex items-center justify-between"
+                                          className="w-full text-left px-3 py-1.5 hover:bg-[var(--library-mat)] flex items-center justify-between"
                                         >
                                           <span>Want to Read</span>
                                           {(book.readingStatus || 'want-to-read') === 'want-to-read' && (
@@ -600,7 +745,7 @@ const ReadingListModal = () => {
                                             updateBookStatus(book._id, 'currently-reading');
                                             setActiveMenuId(null);
                                           }}
-                                          className="w-full text-left px-3 py-1.5 hover:bg-[#F7F3EC] flex items-center justify-between"
+                                          className="w-full text-left px-3 py-1.5 hover:bg-[var(--library-mat)] flex items-center justify-between"
                                         >
                                           <span>Reading Now</span>
                                           {book.readingStatus === 'currently-reading' && (
@@ -613,7 +758,7 @@ const ReadingListModal = () => {
                                             updateBookStatus(book._id, 'finished');
                                             setActiveMenuId(null);
                                           }}
-                                          className="w-full text-left px-3 py-1.5 hover:bg-[#F7F3EC] flex items-center justify-between"
+                                          className="w-full text-left px-3 py-1.5 hover:bg-[var(--library-mat)] flex items-center justify-between"
                                         >
                                           <span>Finished</span>
                                           {book.readingStatus === 'finished' && (
@@ -627,7 +772,7 @@ const ReadingListModal = () => {
                                             handleBookNavigate(book._id);
                                             setActiveMenuId(null);
                                           }}
-                                          className="w-full text-left px-3 py-1.5 hover:bg-[#F7F3EC] text-[#302A27]"
+                                          className="w-full text-left px-3 py-1.5 hover:bg-[var(--library-mat)] text-[var(--library-ink)]"
                                         >
                                           View Details
                                         </button>
@@ -648,34 +793,50 @@ const ReadingListModal = () => {
                               </div>
 
                               {/* Author */}
-                              <p className="font-serif italic text-xs text-[#81766D] mt-0.5">
+                              <p className="font-serif italic text-xs text-[var(--library-muted)] mt-0.5">
                                 by {book.author}
                               </p>
 
                               {/* Year & Category */}
-                              <p className="text-[11px] font-sans text-[#81766D] mt-0.5">
+                              <p className="text-[11px] font-sans text-[var(--library-muted)] mt-0.5">
                                 {book.publishYear ? `${book.publishYear}  ·  ` : ''}
                                 {book.category || 'Literature'}
                               </p>
 
-                              {/* Status Badge + Rating Row */}
-                              <div className="flex items-center justify-between gap-2 mt-2">
-                                <span
-                                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusBadgeStyle(
-                                    book.readingStatus
-                                  )}`}
-                                >
-                                  {getStatusLabel(book.readingStatus)}
-                                </span>
+                              {/* Status Badge + Board Pin + Rating Row */}
+                              <div className="flex items-center justify-between gap-2 mt-2 flex-wrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusBadgeStyle(
+                                      book.readingStatus
+                                    )}`}
+                                  >
+                                    {getStatusLabel(book.readingStatus)}
+                                  </span>
 
-                                <div className="flex items-center gap-1 text-[11px] font-semibold text-[#302A27]">
+                                  <select
+                                    value={bookBoardMap[book._id] || ''}
+                                    onChange={(e) => handleAssignBoard(book._id, e.target.value)}
+                                    aria-label="Pin to shelf board"
+                                    className="text-[10px] font-mono bg-[var(--library-mat)] border border-[var(--library-line)] rounded-full px-2 py-0.5 text-[#5C4A42] cursor-pointer focus:outline-none focus:border-[#8D263B]"
+                                  >
+                                    <option value="">+ Board</option>
+                                    {boards.map((bName) => (
+                                      <option key={bName} value={bName}>
+                                        {bName}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+
+                                <div className="flex items-center gap-1 text-[11px] font-semibold text-[var(--library-ink)]">
                                   <PiStarFill className="text-[#E58929] text-xs" />
                                   <span>{(book.averageRating || 4.8).toFixed(1)} / 5</span>
                                 </div>
                               </div>
 
                               {/* Short Editorial Quote / Notes */}
-                              <p className="font-serif italic text-xs text-[#81766D] mt-2 line-clamp-2 leading-relaxed">
+                              <p className="font-serif italic text-xs text-[var(--library-muted)] mt-2 line-clamp-2 leading-relaxed">
                                 &ldquo;{getBookQuote(book)}&rdquo;
                               </p>
 
@@ -688,7 +849,7 @@ const ReadingListModal = () => {
                                       style={{ width: `${progressValue}%` }}
                                     />
                                   </div>
-                                  <span className="text-[10px] font-mono font-medium text-[#81766D]">
+                                  <span className="text-[10px] font-mono font-medium text-[var(--library-muted)]">
                                     {progressValue}%
                                   </span>
                                 </div>
@@ -707,10 +868,10 @@ const ReadingListModal = () => {
                     <div className="w-7 h-7 rounded-full bg-[#F4E8E6] text-[#8D263B] flex items-center justify-center mx-auto mb-1.5">
                       <PiBookOpenBold className="text-xs" />
                     </div>
-                    <p className="font-serif italic text-xs text-[#302A27]">
+                    <p className="font-serif italic text-xs text-[var(--library-ink)]">
                       &ldquo;A small shelf now, a lifelong collection ahead.&rdquo;
                     </p>
-                    <span className="text-[9px] font-mono text-[#81766D] uppercase tracking-[0.2em] block mt-0.5">
+                    <span className="text-[9px] font-mono text-[var(--library-muted)] uppercase tracking-[0.2em] block mt-0.5">
                       PAGETURNER SANCTUARY
                     </span>
                   </div>
@@ -720,7 +881,7 @@ const ReadingListModal = () => {
           </div>
 
           {/* 6. ANCHORED REFINED FOOTER */}
-          <footer className="px-6 py-4 border-t border-[#E8DED1] bg-[#FFFDFA] relative z-20">
+          <footer className="px-6 py-4 border-t border-[var(--library-line)] bg-[var(--library-white)] relative z-20">
             {showClearConfirm ? (
               <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs animate-in fade-in">
                 <div className="flex items-start gap-2.5 mb-2.5">
@@ -739,7 +900,7 @@ const ReadingListModal = () => {
                   <button
                     type="button"
                     onClick={() => setShowClearConfirm(false)}
-                    className="px-3 py-1 rounded-md border border-[#E8DED1] bg-white text-xs text-stone-700 hover:bg-stone-50 transition-colors"
+                    className="px-3 py-1 rounded-md border border-[var(--library-line)] bg-white text-xs text-stone-700 hover:bg-stone-50 transition-colors"
                   >
                     Cancel
                   </button>
@@ -758,13 +919,13 @@ const ReadingListModal = () => {
                   <button
                     type="button"
                     onClick={() => setShowClearConfirm(true)}
-                    className="text-xs text-[#81766D] hover:text-red-700 transition-colors flex items-center gap-1.5 group"
+                    className="text-xs text-[var(--library-muted)] hover:text-red-700 transition-colors flex items-center gap-1.5 group"
                   >
                     <PiTrashBold className="text-xs text-stone-400 group-hover:text-red-700 transition-colors" />
                     <span>Clear Entire Shelf...</span>
                   </button>
                 ) : (
-                  <span className="text-[11px] font-mono text-[#81766D]">
+                  <span className="text-[11px] font-mono text-[var(--library-muted)]">
                     Shelf synchronized
                   </span>
                 )}
@@ -773,7 +934,7 @@ const ReadingListModal = () => {
                   <button
                     type="button"
                     onClick={() => setShowBookplate(true)}
-                    className="group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#E8DED1] text-xs font-semibold text-[#302A27] shadow-2xs hover:bg-[#F7F3EC] transition-colors"
+                    className="group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[var(--library-line)] text-xs font-semibold text-[var(--library-ink)] shadow-2xs hover:bg-[var(--library-mat)] transition-colors"
                   >
                     <PiStampBold className="text-sm text-[#8D263B] group-hover:scale-105 transition-transform" />
                     <span>Print My Bookplate</span>

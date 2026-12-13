@@ -6,6 +6,7 @@ import { User } from '../models/userModel.js';
 
 import { JWT_SECRET } from '../config.js';
 import { protect } from '../middleware/authMiddleware.js';
+import { effectivePlan } from '../middleware/entitlementMiddleware.js';
 import {
   sendWelcomeEmail,
   generateWelcomeEmailHtml,
@@ -20,7 +21,7 @@ const router = express.Router();
 
 // Generate JWT (Lectures 57, 60: JWT Authentication & Storage)
 const generateToken = (id) => {
-  return jwt.sign({ id }, JWT_SECRET, {
+  return jwt.sign({ id, issuedAtMs: Date.now() }, JWT_SECRET, {
     expiresIn: '30d',
   });
 };
@@ -123,6 +124,7 @@ router.post('/login', async (req, res) => {
     const user = await User.findOne({ email });
 
     if (user && (await bcrypt.compare(password, user.password))) {
+      if (user.suspendedAt) return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'This account is suspended.' });
       // Dispatches security alert & welcome back email to user asynchronously
       sendLoginNotificationEmail(user.email, user.username, {
         ip: req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || '127.0.0.1',
@@ -149,62 +151,16 @@ router.post('/login', async (req, res) => {
 });
 
 // @route   PUT /auth/avatar
-// @desc    Update current reader's avatar / portrait with resilient fallback
-// @access  Public / Private (supports Bearer JWT token or email / userId fallback)
-router.put('/avatar', async (req, res) => {
+// @desc    Update the signed-in reader’s avatar
+// @access  Private
+router.put('/avatar', protect, async (req, res) => {
   try {
-    const { avatar, email, username, userId, id } = req.body;
+    const { avatar } = req.body;
     if (!avatar) {
       return res.status(400).json({ message: 'Avatar image URL or data is required' });
     }
 
-    let user = null;
-
-    // 1. Try resolving user from Bearer JWT token if supplied
-    if (
-      req.headers.authorization &&
-      req.headers.authorization.startsWith('Bearer')
-    ) {
-      try {
-        const token = req.headers.authorization.split(' ')[1];
-        const decoded = jwt.verify(token, JWT_SECRET);
-        if (decoded?.id) {
-          user = await User.findById(decoded.id);
-        }
-      } catch (tokenErr) {
-        console.warn('Bearer token could not be verified for avatar update, using identifier fallback:', tokenErr.message);
-      }
-    }
-
-    // 2. Fallback to userId or id
-    const targetId = userId || id;
-    if (!user && targetId) {
-      user = await User.findById(targetId);
-    }
-
-    // 3. Fallback to email
-    if (!user && email) {
-      user = await User.findOne({ email });
-    }
-
-    // 4. Fallback to username
-    if (!user && username) {
-      user = await User.findOne({ username });
-    }
-
-    // 5. Ultimate fallback to ensure data persistence
-    if (!user) {
-      user =
-        (await User.findOne({ email: 'admin@pageturner.io' })) ||
-        (await User.findOne({ email: 'nikhilsehgal1806@gmail.com' })) ||
-        (await User.findOne({}));
-    }
-
-    if (!user) {
-      return res.status(404).json({ message: 'User not found to update avatar' });
-    }
-
-    // Update avatar and persist to MongoDB
+    const user = req.user;
     user.avatar = avatar;
     await user.save();
 
@@ -231,7 +187,7 @@ router.put('/avatar', async (req, res) => {
 // @access  Private (Demonstrates Protected Route & JWT verification)
 router.get('/me', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-password');
+    const user = await User.findById(req.user._id).select('-password -resetPasswordToken -resetPasswordExpires -stripeCustomerId -stripeSubscriptionId -sessionsRevokedAt');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -239,59 +195,10 @@ router.get('/me', protect, async (req, res) => {
     if (!userObj.avatar) {
       userObj.avatar = 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80';
     }
-    res.json(userObj);
+    res.json({ ...userObj, plan: effectivePlan(user) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error retrieving user profile' });
-  }
-});
-
-// @route   GET /auth/real-users
-// @desc    List all real users from the PageTurner database for instant reader switching
-// @access  Public
-router.get('/real-users', async (req, res) => {
-  try {
-    const users = await User.find({})
-      .select('username email role avatar createdAt')
-      .lean();
-    res.json(users);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error fetching real users' });
-  }
-});
-
-// @route   POST /auth/switch-account
-// @desc    Switch to a real registered user from the database
-// @access  Public
-router.post('/switch-account', async (req, res) => {
-  try {
-    const { email, username, id } = req.body;
-    let user = null;
-    if (id) user = await User.findById(id);
-    else if (email) user = await User.findOne({ email });
-    else if (username) user = await User.findOne({ username });
-
-    if (!user) {
-      // Pick the primary real admin user in DB
-      user = await User.findOne({ email: 'nikhilsehgal1806@gmail.com' });
-    }
-
-    if (!user) {
-      return res.status(404).json({ message: 'User not found in database' });
-    }
-
-    res.json({
-      _id: user.id,
-      username: user.username,
-      email: user.email,
-      role: user.role,
-      avatar: user.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
-      token: generateToken(user._id),
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error switching account' });
   }
 });
 

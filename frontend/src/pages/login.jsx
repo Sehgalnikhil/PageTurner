@@ -1,9 +1,10 @@
-import React, { useState, useContext } from 'react';
+import { useState, useContext } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useSnackbar } from 'notistack';
 import { AuthContext } from '../context/AuthContext';
 import { authService } from '../services/api';
 import Navbar from '../components/Navbar';
+import BookCoverStack from '../components/home/BookCoverStack';
 import Footer from '../components/layout/Footer';
 import {
   PiEnvelopeBold,
@@ -12,12 +13,8 @@ import {
   PiEyeSlashBold,
   PiArrowRightBold,
   PiShieldCheckBold,
-  PiCrownBold,
-  PiBooksBold,
-  PiUsersBold,
-  PiFeatherBold,
 } from 'react-icons/pi';
-import { playWaxSealCrack, playRevealChime, playPageFlipSound } from '../utils/soundEffects';
+import { playWaxSealCrack, playRevealChime } from '../utils/soundEffects';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -76,107 +73,20 @@ const Login = () => {
     }
   };
 
-  const fillAndLogin = async (demoEmail, demoPassword, roleName) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setErrors({});
-    setLoading(true);
-    playPageFlipSound();
-    try {
-      playWaxSealCrack();
-      const { data } = await authService.login({ email: demoEmail, password: demoPassword });
-      playRevealChime();
-      login(data);
-      enqueueSnackbar(`Signed in as ${roleName} (${data.username})! Welcome back ✦`, {
-        variant: 'success',
-        autoHideDuration: 4000,
-      });
-      navigate(from, { replace: true });
-    } catch (error) {
-      enqueueSnackbar(
-        error.customMessage || error.response?.data?.message || 'Demo access failed',
-        { variant: 'error' }
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F2E9] text-[#302722] selection:bg-[#92283F]/15 relative overflow-x-hidden">
+    <div className="library-route min-h-screen flex flex-col bg-[#F7F2E9] text-[#302722] selection:bg-[#92283F]/15 relative overflow-x-hidden">
       {/* 1. Global Navigation Bar */}
       <Navbar />
 
       {/* 2. Main Login Arena matching Reference Image 1 with ZERO overlapping elements */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex items-center justify-center relative animate-fade-in">
+      <main className="library-auth-page flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex items-center justify-center relative animate-fade-in">
         
         {/* 3. The Central Split Floating Sanctuary Card (804 x 504 proportion) */}
-        <div className="w-full max-w-[940px] bg-[#FFFCF7] rounded-[26px] sm:rounded-[30px] border border-[#E9DED0] shadow-[0_20px_50px_rgba(48,39,34,0.08)] overflow-hidden flex flex-col md:flex-row relative z-10 animate-card-entrance gpu-accelerated transition-all duration-300">
-          
-          {/* ============================================================
-              LEFT PANEL: Ultra-High-Resolution Literary Reading Nook
-              With True Native Vector Typography (Retina Crisp)
-              ============================================================ */}
-          <div className="w-full md:w-[48%] lg:w-[49%] relative min-h-[380px] sm:min-h-[460px] md:min-h-[530px] bg-[#2A231E] overflow-hidden flex flex-col justify-between p-6 sm:p-7 select-none">
-            {/* Ultra-High-Resolution Photography Asset (896x1200) */}
-            <img
-              src="/images/login-reading-nook-hd.jpg"
-              alt="Cozy library reading chair, sunlit window, hardcovers, and Marcus Tullius Cicero quote"
-              className="absolute inset-0 w-full h-full object-cover object-center transform transition-transform duration-700 hover:scale-[1.015]"
-            />
-
-            {/* Subtle atmospheric gradient overlay for magazine-grade contrast */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/30 pointer-events-none" />
-
-            {/* Top Emblem & Brand Signature */}
-            <div className="relative z-10 flex items-center">
-              <img
-                src="/images/pageturner-full-transparent.png"
-                alt="PageTurner"
-                className="h-14 sm:h-16 w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)] brightness-105"
-              />
-            </div>
-
-            {/* Middle Feature Quote in Cormorant Garamond */}
-            <div className="relative z-10 my-auto py-6 sm:py-8 max-w-[320px]">
-              <blockquote className="font-serif text-2xl sm:text-[27px] font-normal text-[#FFFDF9] leading-[1.28] tracking-tight drop-shadow-sm">
-                “A room without books is like a body without a soul.”
-              </blockquote>
-              <cite className="block text-[11px] font-sans font-medium uppercase tracking-[0.16em] text-[#DDB7B0] mt-3 not-italic">
-                — Marcus Tullius Cicero
-              </cite>
-            </div>
-
-            {/* Bottom 3 Benefits Bar + Pagination Indicators */}
-            <div className="relative z-10 pt-4 border-t border-white/15 flex items-end justify-between gap-3">
-              <div className="grid grid-cols-3 gap-2 flex-1 text-[10.5px] leading-tight text-white/90">
-                <div className="flex flex-col gap-1">
-                  <PiBooksBold className="text-sm text-[#C6A16B]" />
-                  <span className="font-light text-white/85">Sync across all your shelves</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <PiUsersBold className="text-sm text-[#C6A16B]" />
-                  <span className="font-light text-white/85">Curated communities</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <PiFeatherBold className="text-sm text-[#C6A16B]" />
-                  <span className="font-light text-white/85">Save your marginalia</span>
-                </div>
-              </div>
-
-              {/* Slider Pagination Dots */}
-              <div className="flex items-center gap-1.5 flex-shrink-0 self-center">
-                <span className="w-2 h-2 rounded-full bg-white shadow-xs" />
-                <span className="w-1.5 h-1.5 rounded-full bg-white/40" />
-                <span className="w-1.5 h-1.5 rounded-full bg-white/40" />
-              </div>
-            </div>
+        <div className="library-auth-layout">
+          <div className="library-auth-photo">
+            <BookCoverStack books={['pride-and-prejudice', 'the-secret-history', 'the-great-gatsby']} />
           </div>
-
-          {/* ============================================================
-              RIGHT PANEL: Paper White Literary Authentication Panel
-              ============================================================ */}
-          <div className="w-full md:w-[52%] lg:w-[51%] bg-[#FFFCF7] p-6 sm:p-7 lg:p-8 flex flex-col justify-between relative">
+          <div className="library-auth-form">
             
             <div>
               {/* Top Row: Navigation Tabs + Transparent Postmark Stamp */}
@@ -191,62 +101,18 @@ const Login = () => {
                     to="/register"
                     className="text-[#84766B] hover:text-[#302722] pb-1 transition-colors"
                   >
-                    Create Passport
+                    Create account
                   </Link>
                 </div>
 
                 {/* Circular Reader Passport Postmark Stamp from Reference */}
-                <div className="flex-shrink-0 select-none opacity-85 hover:opacity-100 transition-opacity animate-cute-bounce hover:animate-stamp-impression cursor-pointer" title="Reader Passport Archival Postmark">
-                  <img
-                    src="/images/login-passport-stamp-clean.png"
-                    alt="Reader Passport Stamp"
-                    className="h-8 sm:h-9 w-auto object-contain hover:rotate-6 transition-transform"
-                  />
-                </div>
               </div>
 
-              {/* Subheading / Tag */}
-              <div className="text-[10px] font-sans font-semibold uppercase tracking-[0.22em] text-[#92283F] mb-1">
-                Welcome Back
-              </div>
-
-              {/* Main Heading */}
-              <h1 className="font-serif text-2xl sm:text-[28px] font-normal text-[#302722] leading-tight tracking-tight">
-                Step into your sanctuary.
-              </h1>
-
+              <h1>Welcome back</h1>
               {/* Description */}
               <p className="text-xs text-[#84766B] mt-1 leading-relaxed font-normal">
-                Enter your credentials to reopen your shelf, private notes, and favorite literary worlds.
+                Sign in to access your shelf and reading notes.
               </p>
-
-              {/* Quick 1-Click Fast Login Station */}
-              <div className="mt-3.5 p-2 rounded-xl bg-[#FAF5ED] border border-[#E9DED0]/80 flex flex-col sm:flex-row items-center justify-between gap-2">
-                <span className="text-[10.5px] font-medium text-[#84766B] flex items-center gap-1">
-                  <span>✦ 1-Click Access:</span>
-                </span>
-                <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const { data } = await authService.switchAccount({ email: 'nikhilsehgal1806@gmail.com' });
-                        login(data);
-                        enqueueSnackbar(`Signed in as Curator Admin (${data.username})! ✦`, { variant: 'success' });
-                        navigate(from, { replace: true });
-                      } catch {
-                        fillAndLogin('admin@pageturner.io', 'admin123', 'Curator Admin');
-                      }
-                    }}
-                    disabled={loading}
-                    className="flex-1 sm:flex-none h-7 px-2.5 rounded-lg border border-[#E9DED0] bg-[#FFFCF7] hover:bg-white text-[11px] font-medium text-[#302722] hover:text-[#92283F] hover:border-[#92283F]/40 flex items-center justify-center gap-1 transition-all cursor-pointer shadow-2xs cute-press group/adminbtn"
-                    title="Sign in as real Curator Admin (nikhil sehgal)"
-                  >
-                    <PiCrownBold className="text-xs text-[#C6A16B] group-hover/adminbtn:rotate-12 group-hover/adminbtn:scale-125 transition-transform" />
-                    <span>nikhil sehgal (Admin)</span>
-                  </button>
-                </div>
-              </div>
 
               {/* The Sign In Form */}
               <form onSubmit={handleLogin} className="mt-3.5 space-y-3">
@@ -324,7 +190,7 @@ const Login = () => {
                   {loading ? (
                     <span className="flex items-center gap-2.5">
                       <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Reopening Sanctuary Vault...</span>
+                      <span>Signing in…</span>
                     </span>
                   ) : (
                     <>

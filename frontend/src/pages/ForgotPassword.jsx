@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PiEnvelopeBold,
@@ -58,23 +58,23 @@ const ForgotPassword = () => {
   )}`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F3EC] text-[#302A27] selection:bg-[#8D263B]/15">
+    <div className="library-route min-h-screen flex flex-col bg-[var(--library-mat)] text-[var(--library-ink)] selection:bg-[#8D263B]/15">
       <Navbar />
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-12 my-6">
-        <div className="w-full max-w-lg bg-[#FFFDFA] border border-[#E8DED1] rounded-2xl sm:rounded-3xl shadow-[0_20px_60px_-15px_rgba(48,42,39,0.07)] p-8 sm:p-10 relative overflow-hidden transition-all">
+      <main className="library-form-page flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-12 my-6">
+        <div className="w-full max-w-lg edition-panel edition-form-card relative overflow-hidden transition-all">
           
           {/* Top Delicate Sub-tag */}
-          <div className="flex items-center justify-between pb-5 mb-6 border-b border-[#E8DED1]">
+          <div className="flex items-center justify-between pb-5 mb-6 border-b border-[var(--library-line)]">
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#81766D] hover:text-[#8D263B] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--library-muted)] hover:text-[#8D263B] transition-colors"
             >
               <PiArrowLeftBold className="text-xs" />
               <span>Back to Sign In</span>
             </Link>
 
-            <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#81766D]">
+            <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[var(--library-muted)]">
               <PiSparkleBold className="text-[#C6A16B] text-xs" />
               <span>Key Recovery</span>
             </span>
@@ -86,21 +86,21 @@ const ForgotPassword = () => {
                 <div className="w-12 h-12 rounded-xl bg-[#8D263B]/10 text-[#8D263B] border border-[#8D263B]/20 flex items-center justify-center mx-auto mb-3 shadow-2xs">
                   <PiKeyBold className="text-xl" />
                 </div>
-                <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#302A27] tracking-tight">
-                  Recover Your Key
+                <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[var(--library-ink)] tracking-tight">
+                  Reset your password
                 </h1>
-                <p className="font-serif italic text-xs sm:text-[13px] text-[#81766D] mt-1.5 leading-relaxed max-w-sm mx-auto">
-                  Enter your email address and we&apos;ll send an archival dispatch to restore access to your shelf.
+                <p className="font-serif italic text-xs sm:text-[13px] text-[var(--library-muted)] mt-1.5 leading-relaxed max-w-sm mx-auto">
+                  Enter your email address to request a reset link.
                 </p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#302A27] mb-1.5">
+                  <label className="block text-xs font-medium text-[var(--library-ink)] mb-1.5">
                     Archival Email Address
                   </label>
                   <div className="relative">
-                    <PiEnvelopeBold className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#81766D] text-sm pointer-events-none" />
+                    <PiEnvelopeBold className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--library-muted)] text-sm pointer-events-none" />
                     <input
                       type="email"
                       value={email}
@@ -110,7 +110,7 @@ const ForgotPassword = () => {
                       }}
                       placeholder="reader@literarysanctuary.org"
                       autoFocus
-                      className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-[#E8DED1] bg-[#FFFDFA] text-xs text-[#302A27] placeholder:text-[#81766D]/50 focus:outline-none focus:border-[#8D263B] focus:ring-2 focus:ring-[#8D263B]/10 transition-all shadow-2xs"
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-[var(--library-line)] bg-[var(--library-white)] text-xs text-[var(--library-ink)] placeholder:text-[#81766D]/50 focus:outline-none focus:border-[#8D263B] focus:ring-2 focus:ring-[#8D263B]/10 transition-all shadow-2xs"
                     />
                   </div>
                   {error && <p className="text-[11px] text-[#8D263B] font-medium mt-1">{error}</p>}
@@ -135,7 +135,7 @@ const ForgotPassword = () => {
                 </button>
               </form>
 
-              <div className="mt-8 pt-5 border-t border-[#E8DED1] flex items-center justify-between text-xs text-[#81766D]">
+              <div className="mt-8 pt-5 border-t border-[var(--library-line)] flex items-center justify-between text-xs text-[var(--library-muted)]">
                 <span>Check your spam folder if delayed</span>
                 <a
                   href={previewUrl}
@@ -155,16 +155,16 @@ const ForgotPassword = () => {
               </div>
 
               <div>
-                <h2 className="font-serif text-2xl font-medium text-[#302A27]">
-                  Dispatch Dispatched
+                <h2 className="font-serif text-2xl font-medium text-[var(--library-ink)]">
+                  Check your inbox
                 </h2>
-                <p className="font-serif italic text-xs sm:text-[13px] text-[#81766D] mt-2 leading-relaxed max-w-xs mx-auto">
+                <p className="font-serif italic text-xs sm:text-[13px] text-[var(--library-muted)] mt-2 leading-relaxed max-w-xs mx-auto">
                   We&apos;ve sent an official password recovery dispatch to{' '}
-                  <strong className="text-[#302A27] not-italic">{email}</strong>.
+                  <strong className="text-[var(--library-ink)] not-italic">{email}</strong>.
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#F7F3EC] border border-[#E8DED1] text-left text-xs space-y-2">
+              <div className="p-4 rounded-xl bg-[var(--library-mat)] border border-[var(--library-line)] text-left text-xs space-y-2">
                 <div className="flex items-center gap-2 text-[#8D263B] font-mono text-[10px] uppercase font-semibold tracking-wider">
                   <span>⏱️ Time-Sensitive Token</span>
                 </div>
@@ -178,10 +178,10 @@ const ForgotPassword = () => {
                   href={previewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full sm:w-auto h-9 px-4 rounded-full border border-[#E8DED1] bg-[#FFFDFA] hover:bg-[#F7F3EC] text-xs font-medium text-[#302A27] flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full sm:w-auto h-9 px-4 rounded-full border border-[var(--library-line)] bg-[var(--library-white)] hover:bg-[var(--library-mat)] text-xs font-medium text-[var(--library-ink)] flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <span>Open Email Simulator</span>
-                  <PiArrowSquareOutBold className="text-xs text-[#81766D]" />
+                  <PiArrowSquareOutBold className="text-xs text-[var(--library-muted)]" />
                 </a>
 
                 <button

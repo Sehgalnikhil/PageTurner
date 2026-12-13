@@ -129,7 +129,7 @@ export const getBookCoverUrl = (image, title = '', isbn = '') => {
   const normalizedTitle = title?.toLowerCase().trim();
   const slug = (isbn && ISBN_TO_SLUG[isbn]) || (normalizedTitle && TITLE_TO_SLUG[normalizedTitle]);
 
-  if (slug) {
+  if (slug && (!image || image === `/uploads/covers/${slug}.jpg`)) {
     return `/images/covers/${slug}.jpg`;
   }
 

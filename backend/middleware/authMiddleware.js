@@ -23,6 +23,13 @@ export const protect = async (req, res, next) => {
         return res.status(401).json({ message: 'User belonging to this token no longer exists' });
       }
 
+      if (req.user.suspendedAt) {
+        return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'This account is suspended.' });
+      }
+      const issued = decoded.issuedAtMs ?? decoded.iat * 1000;
+      if (req.user.sessionsRevokedAt && issued <= req.user.sessionsRevokedAt.getTime()) {
+        return res.status(401).json({ code: 'SESSION_REVOKED', message: 'This session was revoked. Sign in again.' });
+      }
       return next();
     } catch (error) {
       console.error('Auth protect error:', error.message);

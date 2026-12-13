@@ -1,4 +1,4 @@
-import React, { useState, useContext } from 'react';
+import { useState, useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   PiEyeBold,
@@ -7,7 +7,6 @@ import {
   PiStarFill,
   PiBookmarkSimpleBold,
   PiBookmarkSimpleFill,
-  PiBookOpenTextBold,
 } from 'react-icons/pi';
 import BookModal from './BookModal';
 import { AuthContext } from '../../context/AuthContext';

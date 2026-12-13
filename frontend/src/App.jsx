@@ -1,8 +1,12 @@
-import React, { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { bookService } from './services/api';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import ReadingListModal from './components/ReadingListModal';
 import PageLoader from './components/common/PageLoader';
+import { ThemeProvider } from './context/ThemeContext';
+import AmbientMiniPlayer from './components/common/AmbientMiniPlayer';
+import ContinueReadingDock from './components/common/ContinueReadingDock';
 
 // Eager load Home for instant first contentful paint
 import Home from './pages/Home';
@@ -25,98 +29,121 @@ const ReaderProfile = lazy(() => import('./pages/ReaderProfile'));
 const ReadingLists = lazy(() => import('./pages/ReadingLists'));
 const Pricing = lazy(() => import('./pages/Pricing'));
 const BillingSuccess = lazy(() => import('./pages/BillingSuccess'));
+const ReadingDesk = lazy(() => import('./pages/ReadingDesk'));
+const BookDna = lazy(() => import('./pages/BookDna'));
 
 const App = () => {
   const location = useLocation();
 
+  // Idle-preload heavy route chunks & catalog so navigation renders in <1ms
+  useEffect(() => {
+    const preloadAll = () => {
+      import('./pages/BookDna');
+      import('./pages/Community');
+      import('./pages/ShowBook');
+      import('./pages/ReadingLists');
+      import('./pages/Wrapped');
+      import('./pages/Reader');
+      import('./pages/Pricing');
+      bookService.getAll({ limit: 80 }).catch(() => { });
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(preloadAll, { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(preloadAll, 400);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
-    <div className="relative min-h-screen paper-canvas selection:bg-[#7B1826] selection:text-[#FAF7F2] transition-colors duration-300">
-      {/* Global Scroll-Driven Reading Progress Hairline */}
-      <div
-        aria-hidden="true"
-        className="scroll-progress-bar fixed top-0 left-0 right-0 h-[2.5px] z-[60] bg-gradient-to-r from-[#812638] via-[#B18A51] to-[#812638] pointer-events-none"
-      />
-      <div className="relative z-10 flex flex-col min-h-screen">
-        <ReadingListModal />
-        
-        <Suspense fallback={<PageLoader />}>
-          <div key={location.pathname} className="animate-page-enter flex-1 flex flex-col">
-            <Routes location={location}>
-            <Route path="/" element={<Home />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-            <Route path="/reset-password" element={<ResetPassword />} />
-            <Route path="/books/details/:id" element={<ShowBook />} />
-            <Route path="/community" element={<Community />} />
-            <Route path="/community/parlour/:id" element={<ParlourDetail />} />
-            <Route path="/parlour/:id" element={<ParlourDetail />} />
-            <Route
-              path="/read/:bookId"
-              element={
-                <ProtectedRoute>
-                  <Reader />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/wrapped"
-              element={
-                <ProtectedRoute>
-                  <Wrapped />
-                </ProtectedRoute>
-              }
-            />
-            <Route path="/reader/:handle" element={<ReaderProfile />} />
-            <Route path="/lists" element={<ReadingLists />} />
-            <Route path="/lists/:id" element={<ReadingLists />} />
-            <Route path="/pricing" element={<Pricing />} />
-            <Route path="/billing/success" element={<BillingSuccess />} />
-            <Route path="/billing/cancel" element={<BillingSuccess canceled={true} />} />
+    <ThemeProvider>
+      <div className="relative min-h-screen library-canvas selection:bg-[#7B1826] selection:text-[#FAF7F2] transition-colors duration-300">
+        <div className="relative z-10 flex flex-col min-h-screen">
+          <ReadingListModal />
 
-            {/* Create Book Route */}
-            <Route
-              path="/books/create"
-              element={
-                <ProtectedRoute>
-                  <CreateBook />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/books/edit/:id"
-              element={
-                <ProtectedRoute adminOnly={true}>
-                  <EditBook />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/books/delete/:id"
-              element={
-                <ProtectedRoute adminOnly={true}>
-                  <DeleteBook />
-                </ProtectedRoute>
-              }
-            />
+          <Suspense fallback={<PageLoader />}>
+            <div key={location.pathname} className="library-view flex-1 flex flex-col">
+              <Routes location={location}>
+                <Route path="/" element={<Home />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<Register />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/books/details/:id" element={<ShowBook />} />
+                <Route path="/book-dna" element={<BookDna />} />
+                <Route path="/reading-desk" element={<ProtectedRoute><ReadingDesk /></ProtectedRoute>} />
+                <Route path="/community" element={<Community />} />
+                <Route path="/community/parlour/:id" element={<ParlourDetail />} />
+                <Route path="/parlour/:id" element={<ParlourDetail />} />
+                <Route
+                  path="/read/:bookId"
+                  element={
+                    <ProtectedRoute>
+                      <Reader />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/wrapped"
+                  element={
+                    <ProtectedRoute>
+                      <Wrapped />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="/reader/:handle" element={<ReaderProfile />} />
+                <Route path="/lists" element={<ReadingLists />} />
+                <Route path="/lists/:id" element={<ReadingLists />} />
+                <Route path="/pricing" element={<Pricing />} />
+                <Route path="/billing/success" element={<BillingSuccess />} />
+                <Route path="/billing/cancel" element={<BillingSuccess canceled={true} />} />
 
-            {/* Grand Curator Admin Dashboard */}
-            <Route
-              path="/admin"
-              element={
-                <ProtectedRoute adminOnly={true}>
-                  <AdminDashboard />
-                </ProtectedRoute>
-              }
-            />
+                {/* Create Book Route */}
+                <Route
+                  path="/books/create"
+                  element={
+                    <ProtectedRoute>
+                      <CreateBook />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/books/edit/:id"
+                  element={
+                    <ProtectedRoute adminOnly={true}>
+                      <EditBook />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/books/delete/:id"
+                  element={
+                    <ProtectedRoute adminOnly={true}>
+                      <DeleteBook />
+                    </ProtectedRoute>
+                  }
+                />
 
-            {/* 404 Fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-          </div>
-        </Suspense>
+                {/* Grand Curator Admin Dashboard */}
+                <Route
+                  path="/admin"
+                  element={
+                    <ProtectedRoute adminOnly={true}>
+                      <AdminDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* 404 Fallback */}
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </div>
+          </Suspense>
+          <AmbientMiniPlayer />
+          <ContinueReadingDock />
+        </div>
       </div>
-    </div>
+    </ThemeProvider>
   );
 };
 

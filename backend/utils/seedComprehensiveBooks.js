@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import { Book } from '../models/bookModel.js';
 import { User } from '../models/userModel.js';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 export const comprehensiveBooks = [
   // --- 1 to 20: Original Curated Classics ---
@@ -770,16 +770,6 @@ export const seedComprehensiveBooks = async () => {
     const adminId = admin ? admin._id : null;
     const readerId = reader ? reader._id : adminId;
 
-    // Clean up any test/incomplete records (e.g. books with empty descriptions or authors like 'tara wistara')
-    await Book.deleteMany({
-      $or: [
-        { author: 'tara wistara' },
-        { description: 'it is great book' },
-        { isbn: '' }
-      ]
-    });
-
-    let updatedCount = 0;
     let insertedCount = 0;
 
     for (const b of comprehensiveBooks) {
@@ -790,46 +780,22 @@ export const seedComprehensiveBooks = async () => {
         ]
       });
 
-      const reviewsWithUsers = b.reviews.map(r => ({
-        ...r,
+      if (existing) continue;
+      const { reviews, ...fields } = b;
+      const reviewsWithUsers = readerId ? reviews.map((review) => ({
+        ...review,
         userId: readerId,
-        username: reader ? reader.username : 'BookLover'
-      }));
+        username: reader?.username || admin?.username,
+      })) : [];
+      const averageRating = reviewsWithUsers.length
+        ? reviewsWithUsers.reduce((sum, review) => sum + review.rating, 0) / reviewsWithUsers.length
+        : 0;
+      await Book.create({ ...fields, createdBy: adminId, reviews: reviewsWithUsers, averageRating });
+      insertedCount++;
 
-      const avg = reviewsWithUsers.length
-        ? reviewsWithUsers.reduce((acc, curr) => acc + curr.rating, 0) / reviewsWithUsers.length
-        : 5;
-
-      if (existing) {
-        // Update to make sure all real details & cover paths are current
-        existing.title = b.title;
-        existing.author = b.author;
-        existing.publishYear = b.publishYear;
-        existing.category = b.category;
-        existing.description = b.description;
-        existing.isbn = b.isbn;
-        existing.pageCount = b.pageCount;
-        existing.language = b.language;
-        existing.image = b.image;
-        existing.isFeatured = b.isFeatured;
-        existing.averageRating = avg;
-        if (!existing.reviews || existing.reviews.length === 0) {
-          existing.reviews = reviewsWithUsers;
-        }
-        await existing.save();
-        updatedCount++;
-      } else {
-        await Book.create({
-          ...b,
-          createdBy: adminId,
-          reviews: reviewsWithUsers,
-          averageRating: avg
-        });
-        insertedCount++;
-      }
     }
 
-    console.log(`✨ Successfully seeded comprehensive library: ${insertedCount} new books inserted, ${updatedCount} existing updated! Total library size: ${await Book.countDocuments()}`);
+    console.log(`✨ Successfully seeded comprehensive library: ${insertedCount} new books inserted, Total library size: ${await Book.countDocuments()}`);
   } catch (error) {
     console.error('Error seeding comprehensive books:', error);
   }

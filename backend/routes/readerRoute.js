@@ -22,9 +22,12 @@ const router = express.Router();
 router.get('/shelf', protect, async (req, res, next) => {
   try {
     const user = await User.findById(req.user._id).select('savedShelf').lean();
-    const shelf = (user?.savedShelf || []).map((item) => ({
-      ...item,
-      _id: item.bookId,
+    const items = user?.savedShelf || [];
+    const ids = items.map((item) => item.bookId).filter((id) => mongoose.Types.ObjectId.isValid(id));
+    const books = await Book.find({ _id: { $in: ids } }).select('title author publishYear category image averageRating').lean();
+    const current = new Map(books.map((book) => [String(book._id), book]));
+    const shelf = items.map((item) => ({
+      ...item, ...current.get(item.bookId), _id: item.bookId,
     }));
     res.status(200).json({ shelf });
   } catch (error) {
@@ -132,14 +135,14 @@ router.put('/progress/:bookId', protect, async (req, res, next) => {
       return res.status(404).json({ message: 'Book not found' });
     }
 
-    const { cfi = '', page = 1, totalPages, percentage = 0, addMinutes = 0, status } = req.body;
+    const { cfi, page = 1, totalPages, percentage = 0, addMinutes = 0, status } = req.body;
     const existing = await ReadingProgress.findOne({ userId: req.user._id, bookId });
     const prevStatus = existing?.status;
     const computedStatus =
       status || (Number(percentage) >= 98 ? 'finished' : 'reading');
 
     const updateDoc = {
-      cfi,
+      ...(typeof cfi === 'string' && cfi.startsWith('epubcfi(') ? { cfi: cfi.slice(0, 800) } : {}),
       page: Number(page) || 1,
       totalPages: Number(totalPages) || book.pageCount || 240,
       percentage: Math.min(100, Math.max(0, Number(percentage) || 0)),

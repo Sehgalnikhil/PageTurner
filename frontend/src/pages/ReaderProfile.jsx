@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   PiArrowLeftBold,
@@ -37,14 +37,10 @@ const ReaderProfile = () => {
         setData(res.data);
         setFollowersCount(res.data?.profile?.followersCount || 0);
         const myId = user?._id;
-        if (myId && res.data?.profile?.followers?.includes(myId)) {
-          setFollowing(true);
-        }
+        setFollowing(Boolean(myId && res.data?.profile?.followers?.includes(myId)));
       })
       .catch(() => {
-        if (mounted) {
-          enqueueSnackbar('Reader profile not found.', { variant: 'error' });
-        }
+        if (mounted) setData(null);
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -53,7 +49,7 @@ const ReaderProfile = () => {
     return () => {
       mounted = false;
     };
-  }, [handle, user?._id]);
+  }, [handle, user?._id, enqueueSnackbar]);
 
   const handleToggleFollow = async () => {
     if (!user) {
@@ -74,54 +70,52 @@ const ReaderProfile = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F2E9] text-[#32221D]">
+    <div className="library-route reader-profile-page min-h-screen flex flex-col bg-[#F7F2E9] text-[var(--library-ink)]">
       <Navbar />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
         <button
           type="button"
           onClick={() => navigate('/community')}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#827363] hover:text-[#812638] mb-5 cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--library-muted)] hover:text-[#812638] mb-5 cursor-pointer"
         >
           <PiArrowLeftBold />
-          <span>Back to The Readers’ Salon</span>
+          <span>Back to Community</span>
         </button>
 
         {loading ? (
-          <div className="p-12 rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] text-center font-serif italic text-[#827363]">
-            Loading reader dossier...
+          <div className="p-12 edition-panel text-center font-serif italic text-[var(--library-muted)]">
+            Loading reader profile…
           </div>
         ) : !data?.profile ? (
-          <div className="p-12 rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] text-center font-serif">
+          <div className="p-12 edition-panel text-center font-serif">
             Reader profile unavailable.
           </div>
         ) : (
           <div className="space-y-6">
             {/* Header Profile Card */}
-            <section className="rounded-3xl bg-[#FFFCF6] border border-[#E9DDCC] p-6 sm:p-8 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-6 text-left">
+            <section className="edition-panel edition-profile-header p-6 sm:p-8 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-6 text-left">
               <div className="flex items-center gap-4">
-                <img
-                  src={data.profile.avatar || '/images/eleanor-avatar.jpg'}
-                  alt={data.profile.username}
-                  className="w-20 h-20 rounded-full object-cover border-2 border-[#B18A51]/60 shadow-sm"
-                />
+                {data.profile.avatar
+                  ? <img src={data.profile.avatar} alt="" className="edition-profile-avatar" />
+                  : <span className="edition-profile-avatar" aria-hidden="true">{data.profile.username.charAt(0).toUpperCase()}</span>}
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h1 className="font-serif text-2xl font-bold text-[#32221D]">
+                    <h1 className="font-serif text-2xl font-bold text-[var(--library-ink)]">
                       {data.profile.username}
                     </h1>
                     <span className="px-2.5 py-0.5 rounded-full bg-[#812638]/10 text-[#812638] font-mono text-[10px] font-bold">
-                      Lv. {data.profile.sanctuaryLevel || 4} &bull; {data.profile.sanctuaryXp || 1240} XP
+                      Lv. {data.profile.sanctuaryLevel ?? 1} &bull; {data.profile.sanctuaryXp ?? 0} XP
                     </span>
                   </div>
-                  <p className="text-xs font-mono text-[#827363] mt-0.5">@{data.profile.handle}</p>
-                  <p className="text-xs sm:text-[13px] font-serif italic text-[#63554A] mt-2 max-w-xl">
+                  <p className="text-xs font-mono text-[var(--library-muted)] mt-0.5">@{data.profile.handle}</p>
+                  <p className="text-xs sm:text-[13px] font-serif italic text-[var(--library-muted)] mt-2 max-w-xl">
                     {data.profile.bio}
                   </p>
-                  <div className="flex items-center gap-4 mt-3 text-xs font-mono text-[#827363]">
-                    <span><strong className="text-[#32221D]">{followersCount}</strong> Followers</span>
-                    <span><strong className="text-[#32221D]">{data.profile.followingCount || 0}</strong> Following</span>
-                    <span><strong className="text-[#32221D]">{data.readingProgress?.length || 0}</strong> Volumes Logged</span>
+                  <div className="flex items-center gap-4 mt-3 text-xs font-mono text-[var(--library-muted)]">
+                    <span><strong className="text-[var(--library-ink)]">{followersCount}</strong> Followers</span>
+                    <span><strong className="text-[var(--library-ink)]">{data.profile.followingCount || 0}</strong> Following</span>
+                    <span><strong className="text-[var(--library-ink)]">{data.readingProgress?.length || 0}</strong> Volumes Logged</span>
                   </div>
                 </div>
               </div>
@@ -133,7 +127,7 @@ const ReaderProfile = () => {
                     onClick={handleToggleFollow}
                     className={`px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
                       following
-                        ? 'bg-[#F7F2E9] text-[#32221D] border border-[#E9DDCC]'
+                        ? 'bg-[#F7F2E9] text-[var(--library-ink)] border border-[var(--library-line)]'
                         : 'bg-[#812638] hover:bg-[#6A1F2E] text-white shadow-xs'
                     }`}
                   >
@@ -146,21 +140,21 @@ const ReaderProfile = () => {
 
             {/* Badges & Favorite Genres */}
             <section className="grid grid-cols-1 md:grid-cols-2 gap-5 text-left">
-              <div className="rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] p-5">
+              <div className="edition-panel p-5">
                 <h2 className="font-serif font-bold text-sm mb-3 flex items-center gap-1.5">
                   <PiSparkleBold className="text-[#812638]" />
                   <span>Sanctuary Badges</span>
                 </h2>
                 <div className="flex flex-wrap gap-2">
                   {(data.profile.badges || []).map((b) => (
-                    <span key={b} className="px-3 py-1 rounded-full bg-[#F7F2E9] border border-[#E9DDCC] text-xs font-medium">
+                    <span key={b} className="px-3 py-1 rounded-full bg-[#F7F2E9] border border-[var(--library-line)] text-xs font-medium">
                       {b}
                     </span>
                   ))}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] p-5">
+              <div className="edition-panel p-5">
                 <h2 className="font-serif font-bold text-sm mb-3 flex items-center gap-1.5">
                   <PiBookOpenBold className="text-[#812638]" />
                   <span>Canonical Affinities</span>
@@ -177,8 +171,8 @@ const ReaderProfile = () => {
 
             {/* Public Reading Lists & Reflections */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-left">
-              <div className="rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] p-5 space-y-3">
-                <h3 className="font-serif font-bold text-base flex items-center gap-2 border-b border-[#E9DDCC] pb-2">
+              <div className="edition-panel p-5 space-y-3">
+                <h3 className="font-serif font-bold text-base flex items-center gap-2 border-b border-[var(--library-line)] pb-2">
                   <PiListBulletsBold className="text-[#812638]" />
                   <span>Curated Reading Lists ({data.publicLists?.length || 0})</span>
                 </h3>
@@ -187,33 +181,33 @@ const ReaderProfile = () => {
                     <div
                       key={list._id}
                       onClick={() => navigate(`/lists/${list._id}`)}
-                      className="p-3 rounded-xl bg-[#F7F2E9]/70 border border-[#E9DDCC] hover:border-[#812638]/50 cursor-pointer transition-all"
+                      className="p-3 rounded-xl bg-[#F7F2E9]/70 border border-[var(--library-line)] hover:border-[#812638]/50 cursor-pointer transition-all"
                     >
                       <h4 className="font-serif font-bold text-sm">{list.title}</h4>
-                      <p className="text-xs text-[#827363] mt-0.5">{list.books?.length || 0} books</p>
+                      <p className="text-xs text-[var(--library-muted)] mt-0.5">{list.books?.length || 0} books</p>
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs font-serif italic text-[#827363]">No public reading lists shared yet.</p>
+                  <p className="text-xs font-serif italic text-[var(--library-muted)]">No public reading lists shared yet.</p>
                 )}
               </div>
 
-              <div className="rounded-2xl bg-[#FFFCF6] border border-[#E9DDCC] p-5 space-y-3">
-                <h3 className="font-serif font-bold text-base flex items-center gap-2 border-b border-[#E9DDCC] pb-2">
+              <div className="edition-panel p-5 space-y-3">
+                <h3 className="font-serif font-bold text-base flex items-center gap-2 border-b border-[var(--library-line)] pb-2">
                   <PiFeatherBold className="text-[#812638]" />
                   <span>Recent Salon Reflections ({data.reflections?.length || 0})</span>
                 </h3>
                 {data.reflections?.length > 0 ? (
                   data.reflections.slice(0, 4).map((post) => (
-                    <div key={post._id} className="p-3 rounded-xl bg-[#F7F2E9]/70 border border-[#E9DDCC] space-y-1">
+                    <div key={post._id} className="p-3 rounded-xl bg-[#F7F2E9]/70 border border-[var(--library-line)] space-y-1">
                       <span className="text-[10px] font-mono text-[#812638] font-semibold">
                         in {post.parlourTitle || 'The Common Room'}
                       </span>
-                      <p className="text-xs text-[#32221D] line-clamp-2">{post.content}</p>
+                      <p className="text-xs text-[var(--library-ink)] line-clamp-2">{post.content}</p>
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs font-serif italic text-[#827363]">No reflections inscribed yet.</p>
+                  <p className="text-xs font-serif italic text-[var(--library-muted)]">No reflections inscribed yet.</p>
                 )}
               </div>
             </section>

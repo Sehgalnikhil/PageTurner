@@ -74,7 +74,7 @@ class PaymentService {
   }
 
   /**
-   * Create a Stripe Checkout Session via REST API, or a local Sandbox session if Stripe keys are absent.
+   * Create a Stripe Checkout Session via the Stripe REST API.
    */
   async createCheckoutSession({ user, planId, billingCycle = 'monthly', currency = 'INR', frontendUrl }) {
     const plan = this.getPlan(planId);
@@ -127,15 +127,7 @@ class PaymentService {
       };
     }
 
-    // Local / Staging Sandbox Checkout
-    const sandboxSessionId = `sbx_${crypto.randomBytes(8).toString('hex')}`;
-    return {
-      provider: 'sandbox',
-      sessionId: sandboxSessionId,
-      checkoutUrl: `${baseFrontend}/billing/success?session_id=${sandboxSessionId}&plan=${plan.id}&cycle=${billingCycle}&sandbox=1`,
-      amount,
-      currency,
-    };
+    throw new Error('Stripe checkout is unavailable.');
   }
 
   /**
@@ -182,7 +174,7 @@ class PaymentService {
       return acc;
     }, {});
 
-    if (!parts.t || !parts.v1) return false;
+    if (!parts.t || !/^[a-f0-9]{64}$/i.test(parts.v1 || '')) return false;
     const payload = `${parts.t}.${rawBody}`;
     const expected = crypto.createHmac('sha256', webhookSecret).update(payload).digest('hex');
     return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts.v1));

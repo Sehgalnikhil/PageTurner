@@ -1,4 +1,6 @@
 import express from 'express';
+import jwt from 'jsonwebtoken';
+import { JWT_SECRET } from '../config.js';
 import { Parlour } from '../models/parlourModel.js';
 import { CommunityPost } from '../models/communityPostModel.js';
 import { User } from '../models/userModel.js';
@@ -13,23 +15,69 @@ import { Activity } from '../models/activityModel.js';
 import { Book } from '../models/bookModel.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { aiService } from '../services/aiService.js';
-import { seedCommunityData, initialParlours, initialPosts } from '../utils/seedCommunityData.js';
+import { stopWritesWhen } from '../middleware/siteControls.js';
 import { auditEmitter } from '../utils/eventBus.js';
 
 const router = express.Router();
+const handleFor = (name) => name.toLowerCase().replace(/\s+/g, '_');
+const textValue = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
+const membershipKeys = (name) => [...new Set([name, handleFor(name)])];
 
-// Auto-seed if needed on first request
-router.use(async (req, res, next) => {
+
+const readerToggle = (field, username, total) => {
+  const previous = { $ifNull: [`$${field}`, []] };
+  const keys = { $literal: membershipKeys(username) };
+  const present = { $gt: [{ $size: { $setIntersection: [previous, keys] } }, 0] };
+  const fields = {
+    [field]: {
+      $cond: [
+        present,
+        { $setDifference: [previous, keys] },
+        { $concatArrays: [previous, { $literal: [username] }] },
+      ],
+    },
+  };
+  if (total) fields[total] = {
+    $max: [0, { $add: [{ $ifNull: [`$${total}`, 0] }, { $cond: [present, -1, 1] }] }],
+  };
+  return [{ $set: fields }];
+};
+
+const literalSearch = (value) => textValue(value, 120).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const viewerKeys = async (req) => {
+  const authorization = req.get('Authorization');
+  if (!authorization?.startsWith('Bearer ')) return [];
   try {
-    const pCount = await Parlour.countDocuments();
-    if (pCount === 0) {
-      await seedCommunityData();
-    }
-  } catch (err) {
-    console.error('Seed check error:', err);
+    const { id } = jwt.verify(authorization.slice(7), JWT_SECRET);
+    const user = await User.findById(id).select('username').lean();
+    return user ? membershipKeys(user.username) : [];
+  } catch {
+    return [];
   }
-  next();
+};
+
+const filterPostBookmarks = (post, keys) => ({
+  ...post.toJSON(),
+  bookmarkedBy: (post.bookmarkedBy || []).filter((name) => keys.includes(name)),
 });
+
+const logActivity = async (user, type, targetTitle, targetId) => {
+  try {
+    const activity = await Activity.create({
+      actorId: user._id,
+      actorName: user.username,
+      actorHandle: handleFor(user.username),
+      actorAvatar: user.avatar || '',
+      type, targetTitle, targetId: String(targetId),
+    });
+    auditEmitter.logEvent('activity:created', { id: activity.id });
+  } catch (error) {
+    console.warn('Could not record community activity:', error.message);
+  }
+};
+
+router.use(stopWritesWhen('communityReadOnly', 'Community is temporarily read-only.', { allowAdmin: false }));
 
 // @route   GET /community/stats
 // @desc    Live real-time community & library statistics from MongoDB + SSE presence
@@ -83,19 +131,20 @@ router.get('/parlours', async (req, res, next) => {
     const { category, search } = req.query;
     let query = {};
 
-    if (category && category !== 'All') {
-      query.category = { $regex: new RegExp(category, 'i') };
+    if (typeof category === 'string' && category !== 'All' && category.trim()) {
+      query.category = { $regex: literalSearch(category), $options: 'i' };
     }
 
-    if (search) {
+    if (typeof search === 'string' && search.trim()) {
+      const literal = literalSearch(search);
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { desc: { $regex: search, $options: 'i' } },
-        { currentBook: { $regex: search, $options: 'i' } },
+        { title: { $regex: literal, $options: 'i' } },
+        { desc: { $regex: literal, $options: 'i' } },
+        { currentBook: { $regex: literal, $options: 'i' } },
       ];
     }
 
-    const parlours = await Parlour.find(query).sort({ createdAt: 1 });
+    const parlours = await Parlour.find({ ...query, archivedAt: null }).sort({ createdAt: 1 });
     res.status(200).json(parlours);
   } catch (error) {
     next(error);
@@ -146,7 +195,6 @@ router.get('/readers', async (req, res, next) => {
         username: u.username,
         name: u.username,
         handle,
-        email: u.email,
         role: u.role === 'admin' ? 'Curator & Chief Librarian' : 'Sanctuary Reader',
         avatar: u.avatar || '',
         shared: genres,
@@ -172,16 +220,7 @@ router.get('/readers', async (req, res, next) => {
 router.get('/parlours/:slug', async (req, res, next) => {
   try {
     const slug = req.params.slug.toLowerCase();
-    let parlour = await Parlour.findOne({ slug });
-
-    // Fallback search by id if slug didn't match
-    if (!parlour) {
-      // Check initial parlours fallback
-      const match = initialParlours.find((p) => p.slug === slug);
-      if (match) {
-        parlour = await Parlour.create(match);
-      }
-    }
+    const parlour = await Parlour.findOne({ slug, archivedAt: null });
 
     if (!parlour) {
       return res.status(404).json({ message: 'Literary parlour not found' });
@@ -190,9 +229,11 @@ router.get('/parlours/:slug', async (req, res, next) => {
     // Also fetch discussions for this parlour
     const discussions = await CommunityPost.find({ parlourSlug: slug }).sort({ createdAt: -1 });
 
+    const keys = await viewerKeys(req);
+    res.set('Cache-Control', 'private, no-store');
     res.status(200).json({
       ...parlour.toJSON(),
-      discussions,
+      discussions: discussions.map((post) => filterPostBookmarks(post, keys)),
     });
   } catch (error) {
     next(error);
@@ -201,66 +242,45 @@ router.get('/parlours/:slug', async (req, res, next) => {
 
 // @route   POST /community/parlours
 // @desc    Create a new parlour
-// @access  Public (or Authenticated)
-router.post('/parlours', async (req, res, next) => {
+// @access  Private
+router.post('/parlours', protect, async (req, res, next) => {
   try {
-    const {
-      title,
-      category,
-      desc,
-      longDesc,
-      curator,
-      curatorHandle,
-      curatorAvatar,
-      img,
-      currentBook,
-      currentBookAuthor,
-      currentBookCover,
-      prompt,
-      meetingTime,
-      ambiancePreset,
-    } = req.body;
+    const title = textValue(req.body?.title, 80);
+    if (!title) return res.status(400).json({ message: 'Enter a room name.' });
 
-    if (!title || !title.trim()) {
-      return res.status(400).json({ message: 'Parlour title is required' });
+    const { username, avatar } = req.user;
+    const description = textValue(req.body?.desc, 600);
+    const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'reading-room';
+    let newParlour;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const slug = attempt ? `${baseSlug}-${attempt + 1}` : baseSlug;
+      try {
+        newParlour = await Parlour.create({
+          slug,
+          title,
+          category: textValue(req.body?.category, 60) || 'General literature',
+          desc: description,
+          longDesc: description,
+          curator: username,
+          curatorHandle: handleFor(username),
+          curatorAvatar: avatar || '',
+          currentBook: textValue(req.body?.currentBook, 120),
+          currentBookAuthor: textValue(req.body?.currentBookAuthor, 120),
+          currentBookCover: '',
+          currentChapter: '',
+          readingWeek: '',
+          meetingTime: '',
+          prompt: textValue(req.body?.prompt, 280),
+          members: 1,
+          activeNow: 0,
+          membersList: [username],
+        });
+        break;
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
     }
-
-    // Generate unique slug
-    let baseSlug = title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'parlour';
-    
-    let slug = baseSlug;
-    let counter = 1;
-    while (await Parlour.findOne({ slug })) {
-      slug = `${baseSlug}-${counter}`;
-      counter++;
-    }
-
-    const newParlour = await Parlour.create({
-      slug,
-      title: title.trim(),
-      category: category || 'Literary Salon',
-      desc: desc ? desc.trim() : 'A haven for quiet reflection and scholarly discussions.',
-      longDesc: longDesc ? longDesc.trim() : desc,
-      curator: curator || 'Curator Admin',
-      curatorHandle: curatorHandle || 'admin_curator',
-      curatorAvatar: curatorAvatar || '/images/eleanor-avatar.jpg',
-      img: img || '/images/parlour-gothic.jpg',
-      currentBook: currentBook || 'Curated Volume',
-      currentBookAuthor: currentBookAuthor || 'Classical Author',
-      currentBookCover:
-        currentBookCover ||
-        'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=300&auto=format&fit=crop&q=80',
-      prompt: prompt || 'What questions does this text awaken in you?',
-      meetingTime: meetingTime || 'Weekly Evenings at Dusk',
-      ambiancePreset: ambiancePreset || 'rain',
-      members: 1,
-      activeNow: 1,
-      membersList: [curatorHandle || 'admin_curator'],
-      pastBooks: [],
-    });
+    if (!newParlour) return res.status(409).json({ message: 'Choose a different room name.' });
 
     auditEmitter.logEvent('parlour:created', newParlour);
     res.status(201).json(newParlour);
@@ -271,39 +291,37 @@ router.post('/parlours', async (req, res, next) => {
 
 // @route   POST /community/parlours/:slug/join
 // @desc    Toggle join/leave parlour
-// @access  Public
-router.post('/parlours/:slug/join', async (req, res, next) => {
+// @access  Private
+router.post('/parlours/:slug/join', protect, async (req, res, next) => {
   try {
     const slug = req.params.slug.toLowerCase();
-    const { username = 'reader' } = req.body;
+    const { username } = req.user;
 
-    const parlour = await Parlour.findOne({ slug });
+    const parlour = await Parlour.findOneAndUpdate(
+      { slug, archivedAt: null, $or: [
+        { membersList: username },
+        { 'readingCircle.capacity': { $exists: false } },
+        { $expr: { $lt: [{ $size: { $ifNull: ['$membersList', []] } }, '$readingCircle.capacity'] } },
+      ] }, readerToggle('membersList', username, 'members'), { new: true },
+    );
     if (!parlour) {
-      return res.status(404).json({ message: 'Parlour not found' });
+      const exists = await Parlour.exists({ slug, archivedAt: null });
+      return exists ? res.status(409).json({ message: 'This reading circle is full.' }) : res.status(404).json({ message: 'Reading room not found.' });
     }
-
-    const isMember = parlour.membersList.includes(username);
-
-    if (isMember) {
-      parlour.membersList = parlour.membersList.filter((m) => m !== username);
-      parlour.members = Math.max(0, parlour.members - 1);
-    } else {
-      parlour.membersList.push(username);
-      parlour.members += 1;
-    }
-
-    await parlour.save();
+    const joined = parlour.membersList.includes(username);
 
     auditEmitter.logEvent('parlour:joined', {
       slug,
-      joined: !isMember,
+      joined,
       members: parlour.members,
       membersList: parlour.membersList,
       username,
     });
 
+    if (joined) await logActivity(req.user, 'joined_parlour', parlour.title, slug);
+
     res.status(200).json({
-      joined: !isMember,
+      joined,
       members: parlour.members,
       membersList: parlour.membersList,
     });
@@ -320,22 +338,29 @@ router.get('/posts', async (req, res, next) => {
     const { parlourSlug, sort = 'recent', search } = req.query;
     let query = {};
 
-    if (parlourSlug && parlourSlug !== 'all') {
+    if (typeof parlourSlug === 'string' && parlourSlug !== 'all') {
       query.parlourSlug = parlourSlug;
     }
 
-    if (search) {
+    const archived = await Parlour.distinct('slug', { archivedAt: { $ne: null } });
+    if (query.parlourSlug && archived.includes(query.parlourSlug)) return res.json([]);
+    if (!query.parlourSlug && archived.length) query.parlourSlug = { $nin: archived };
+
+    if (typeof search === 'string' && search.trim()) {
+      const literal = literalSearch(search);
       query.$or = [
-        { content: { $regex: search, $options: 'i' } },
-        { quote: { $regex: search, $options: 'i' } },
-        { author: { $regex: search, $options: 'i' } },
+        { content: { $regex: literal, $options: 'i' } },
+        { quote: { $regex: literal, $options: 'i' } },
+        { author: { $regex: literal, $options: 'i' } },
       ];
     }
 
     const sortObj = sort === 'popular' ? { likes: -1, createdAt: -1 } : { createdAt: -1 };
 
     const posts = await CommunityPost.find(query).sort(sortObj);
-    res.status(200).json(posts);
+    const keys = await viewerKeys(req);
+    res.set('Cache-Control', 'private, no-store');
+    res.status(200).json(posts.map((post) => filterPostBookmarks(post, keys)));
   } catch (error) {
     next(error);
   }
@@ -343,48 +368,35 @@ router.get('/posts', async (req, res, next) => {
 
 // @route   POST /community/posts
 // @desc    Inscribe a new reflection or discussion note
-// @access  Public
-router.post('/posts', async (req, res, next) => {
+// @access  Private
+router.post('/posts', protect, async (req, res, next) => {
   try {
-    const {
-      parlourSlug = 'common-room',
-      parlourTitle = 'From the Common Room',
-      author,
-      handle,
-      avatar,
-      tag,
-      quote,
-      quoteAuthor,
-      quoteImg,
-      content,
-    } = req.body;
+    const content = textValue(req.body?.content, 4000);
+    if (!content) return res.status(400).json({ message: 'Write something before posting.' });
 
-    if (!content || !content.trim()) {
-      return res.status(400).json({ message: 'Reflection content cannot be empty' });
+    const parlourSlug = textValue(req.body?.parlourSlug, 120) || 'common-room';
+    let parlourTitle = 'Common room';
+    if (parlourSlug !== 'common-room') {
+      const room = await Parlour.findOne({ slug: parlourSlug, archivedAt: null }).select('title').lean();
+      if (!room) return res.status(404).json({ message: 'Reading room not found.' });
+      parlourTitle = room.title;
     }
 
-    const authorName = author && author.trim() ? author.trim() : 'Sanctuary Reader';
-    const postHandle =
-      handle || authorName.toLowerCase().replace(/\s+/g, '_') || 'reader';
-
+    const { username, avatar } = req.user;
     const newPost = await CommunityPost.create({
       parlourSlug,
       parlourTitle,
-      author: authorName,
-      handle: postHandle,
-      avatar: avatar || '/images/eleanor-avatar.jpg',
-      tag: tag || 'Reflection',
-      quote: quote ? quote.trim() : null,
-      quoteAuthor: quoteAuthor ? quoteAuthor.trim() : null,
-      quoteImg: quoteImg || null,
-      content: content.trim(),
-      likes: 1,
-      likedBy: [postHandle],
-      bookmarkedBy: [],
-      commentsList: [],
+      author: username,
+      handle: handleFor(username),
+      avatar: avatar || '',
+      tag: textValue(req.body?.tag, 40) || 'Discussion',
+      quote: textValue(req.body?.quote, 600) || null,
+      quoteAuthor: textValue(req.body?.quoteAuthor, 120) || null,
+      content,
     });
 
     auditEmitter.logEvent('post:created', newPost);
+    await logActivity(req.user, 'published_reflection', parlourTitle, newPost._id);
     res.status(201).json(newPost);
   } catch (error) {
     next(error);
@@ -393,28 +405,16 @@ router.post('/posts', async (req, res, next) => {
 
 // @route   POST /community/posts/:id/like
 // @desc    Optimistic toggle like on a post
-// @access  Public
-router.post('/posts/:id/like', async (req, res, next) => {
+// @access  Private
+router.post('/posts/:id/like', protect, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { username = 'reader' } = req.body;
+    const { username } = req.user;
 
-    const post = await CommunityPost.findById(id);
-    if (!post) {
-      return res.status(404).json({ message: 'Post not found' });
-    }
-
-    const hasLiked = post.likedBy.includes(username);
-
-    if (hasLiked) {
-      post.likedBy = post.likedBy.filter((u) => u !== username);
-      post.likes = Math.max(0, post.likes - 1);
-    } else {
-      post.likedBy.push(username);
-      post.likes += 1;
-    }
-
-    await post.save();
+    const post = await CommunityPost.findByIdAndUpdate(
+      id, readerToggle('likedBy', username, 'likes'), { new: true },
+    );
+    if (!post) return res.status(404).json({ message: 'Discussion not found.' });
 
     auditEmitter.logEvent('post:liked', {
       id: post.id,
@@ -425,7 +425,7 @@ router.post('/posts/:id/like', async (req, res, next) => {
     res.status(200).json({
       id: post.id,
       likes: post.likes,
-      liked: !hasLiked,
+      liked: post.likedBy.includes(username),
     });
   } catch (error) {
     next(error);
@@ -434,30 +434,20 @@ router.post('/posts/:id/like', async (req, res, next) => {
 
 // @route   POST /community/posts/:id/bookmark
 // @desc    Optimistic toggle bookmark on a post
-// @access  Public
-router.post('/posts/:id/bookmark', async (req, res, next) => {
+// @access  Private
+router.post('/posts/:id/bookmark', protect, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { username = 'reader' } = req.body;
+    const { username } = req.user;
 
-    const post = await CommunityPost.findById(id);
-    if (!post) {
-      return res.status(404).json({ message: 'Post not found' });
-    }
-
-    const hasBookmarked = post.bookmarkedBy.includes(username);
-
-    if (hasBookmarked) {
-      post.bookmarkedBy = post.bookmarkedBy.filter((u) => u !== username);
-    } else {
-      post.bookmarkedBy.push(username);
-    }
-
-    await post.save();
+    const post = await CommunityPost.findByIdAndUpdate(
+      id, readerToggle('bookmarkedBy', username), { new: true },
+    );
+    if (!post) return res.status(404).json({ message: 'Discussion not found.' });
 
     res.status(200).json({
       id: post.id,
-      bookmarked: !hasBookmarked,
+      bookmarked: post.bookmarkedBy.includes(username),
     });
   } catch (error) {
     next(error);
@@ -466,32 +456,25 @@ router.post('/posts/:id/bookmark', async (req, res, next) => {
 
 // @route   POST /community/posts/:id/comments
 // @desc    Add comment / reply to a post or discussion note
-// @access  Public
-router.post('/posts/:id/comments', async (req, res, next) => {
+// @access  Private
+router.post('/posts/:id/comments', protect, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { author, handle, avatar, text } = req.body;
+    const text = textValue(req.body?.text, 2000);
+    if (!text) return res.status(400).json({ message: 'Write a reply before sending.' });
 
-    if (!text || !text.trim()) {
-      return res.status(400).json({ message: 'Comment text cannot be empty' });
-    }
-
-    const post = await CommunityPost.findById(id);
-    if (!post) {
-      return res.status(404).json({ message: 'Post not found' });
-    }
-
-    const newComment = {
-      author: author || 'Sanctuary Reader',
-      handle: handle || 'reader',
-      avatar: avatar || '/images/eleanor-avatar.jpg',
-      text: text.trim(),
-    };
-
-    post.commentsList.push(newComment);
-    await post.save();
-
-    const added = post.commentsList[post.commentsList.length - 1];
+    const { username, avatar } = req.user;
+    const comment = new CommunityPost().commentsList.create({
+      author: username,
+      handle: handleFor(username),
+      avatar: avatar || '',
+      text,
+    });
+    const post = await CommunityPost.findByIdAndUpdate(id, {
+      $push: { commentsList: comment },
+    }, { new: true, runValidators: true });
+    if (!post) return res.status(404).json({ message: 'Discussion not found.' });
+    const added = post.commentsList.id(comment._id);
 
     auditEmitter.logEvent('post:commented', {
       postId: post.id,
@@ -519,19 +502,20 @@ router.get('/marginalia', async (req, res, next) => {
   try {
     const { parlourSlug, search } = req.query;
     let query = {};
-    if (parlourSlug && parlourSlug !== 'all') {
+    if (typeof parlourSlug === 'string' && parlourSlug !== 'all') {
       query.parlourSlug = parlourSlug;
     }
-    if (search) {
+    if (typeof search === 'string' && search.trim()) {
+      const literal = literalSearch(search);
       query.$or = [
-        { bookTitle: { $regex: search, $options: 'i' } },
-        { quote: { $regex: search, $options: 'i' } },
-        { annotation: { $regex: search, $options: 'i' } },
-        { author: { $regex: search, $options: 'i' } },
+        { bookTitle: { $regex: literal, $options: 'i' } },
+        { quote: { $regex: literal, $options: 'i' } },
+        { annotation: { $regex: literal, $options: 'i' } },
+        { author: { $regex: literal, $options: 'i' } },
       ];
     }
 
-    const items = await Marginalia.find(query).sort({ createdAt: -1 });
+    const items = await Marginalia.find(query).select('-authorEmail').sort({ createdAt: -1 });
     res.json(items);
   } catch (error) {
     next(error);
@@ -540,39 +524,25 @@ router.get('/marginalia', async (req, res, next) => {
 
 // @route   POST /community/marginalia
 // @desc    Inscribe a new margin note on a classical volume
-// @access  Public
-router.post('/marginalia', async (req, res, next) => {
+// @access  Private
+router.post('/marginalia', protect, async (req, res, next) => {
   try {
-    const {
+    const bookTitle = textValue(req.body?.bookTitle, 120);
+    const quote = textValue(req.body?.quote, 1000);
+    const annotation = textValue(req.body?.annotation, 2000);
+    if (!bookTitle || !quote || !annotation) {
+      return res.status(400).json({ message: 'Enter a book title, quotation, and note.' });
+    }
+    const newMarginalia = await Marginalia.create({
       bookTitle,
-      bookAuthor,
-      chapter,
       quote,
       annotation,
-      author,
-      authorHandle,
-      authorAvatar,
-      authorEmail,
-      parlourSlug,
-    } = req.body;
-
-    if (!bookTitle || !quote || !annotation || !author) {
-      return res.status(400).json({
-        message: 'Book title, quote, annotation, and author name are required',
-      });
-    }
-
-    const newMarginalia = await Marginalia.create({
-      bookTitle: bookTitle.trim(),
-      bookAuthor: (bookAuthor || 'Classical Canon').trim(),
-      chapter: (chapter || 'Chapter I').trim(),
-      quote: quote.trim(),
-      annotation: annotation.trim(),
-      author: author.trim(),
-      authorHandle: (authorHandle || 'reader').trim(),
-      authorAvatar: authorAvatar || '/images/eleanor-avatar.jpg',
-      authorEmail: authorEmail || '',
-      parlourSlug: parlourSlug || 'gothic',
+      bookAuthor: textValue(req.body?.bookAuthor, 120),
+      chapter: textValue(req.body?.chapter, 80),
+      author: req.user.username,
+      authorHandle: handleFor(req.user.username),
+      authorAvatar: req.user.avatar || '',
+      parlourSlug: textValue(req.body?.parlourSlug, 120) || 'common-room',
       waxReactions: {
         profound: [],
         poetic: [],
@@ -580,14 +550,7 @@ router.post('/marginalia', async (req, res, next) => {
       },
     });
 
-    // Optionally award 15 XP to user for inscribing marginalia
-    if (authorEmail) {
-      await User.findOneAndUpdate(
-        { email: authorEmail },
-        { $inc: { sanctuaryXp: 15 } }
-      ).catch(() => {});
-    }
-
+    await User.updateOne({ _id: req.user._id }, { $inc: { sanctuaryXp: 15 } }).catch(() => {});
     auditEmitter.logEvent('marginalia:created', newMarginalia);
     res.status(201).json(newMarginalia);
   } catch (error) {
@@ -597,11 +560,11 @@ router.post('/marginalia', async (req, res, next) => {
 
 // @route   POST /community/marginalia/:id/react
 // @desc    Toggle a wax seal reaction (profound, poetic, provocative)
-// @access  Public
-router.post('/marginalia/:id/react', async (req, res, next) => {
+// @access  Private
+router.post('/marginalia/:id/react', protect, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { reactionType, userIdentifier } = req.body;
+    const { reactionType } = req.body;
 
     if (!['profound', 'poetic', 'provocative'].includes(reactionType)) {
       return res.status(400).json({ message: 'Invalid wax seal reaction type' });
@@ -612,7 +575,7 @@ router.post('/marginalia/:id/react', async (req, res, next) => {
       return res.status(404).json({ message: 'Marginalia entry not found' });
     }
 
-    const userId = userIdentifier || 'reader';
+    const userId = String(req.user._id);
     const reactionList = item.waxReactions[reactionType] || [];
     const existingIndex = reactionList.indexOf(userId);
 
@@ -647,16 +610,24 @@ router.post('/marginalia/:id/react', async (req, res, next) => {
 
 // @route   GET /community/letters
 // @desc    Fetch letters sent to or from a reader
-// @access  Public
-router.get('/letters', async (req, res, next) => {
+// @access  Private
+router.get('/letters/recipients', protect, async (req, res, next) => {
   try {
-    const { email } = req.query;
-    let query = {};
-    if (email) {
-      query.$or = [{ recipientEmail: email }, { senderEmail: email }];
-    }
+    const readers = await User.find({ _id: { $ne: req.user._id } }).select('username').sort('username').lean();
+    res.set('Cache-Control', 'private, no-store');
+    res.json(readers.map((reader) => ({ id: String(reader._id), username: reader.username, handle: handleFor(reader.username) })));
+  } catch (error) {
+    next(error);
+  }
+});
 
-    const letters = await LiteraryLetter.find(query).sort({ createdAt: -1 });
+router.get('/letters', protect, async (req, res, next) => {
+  try {
+    const { email } = req.user;
+    const letters = await LiteraryLetter.find({
+      $or: [{ recipientEmail: email }, { senderEmail: email }],
+    }).sort({ createdAt: -1 });
+    res.set('Cache-Control', 'private, no-store');
     res.json(letters);
   } catch (error) {
     next(error);
@@ -666,37 +637,28 @@ router.get('/letters', async (req, res, next) => {
 // @route   POST /community/letters
 // @desc    Dispatch a sealed wax letter to another reader
 // @access  Public
-router.post('/letters', async (req, res, next) => {
+router.post('/letters', protect, async (req, res, next) => {
   try {
-    const {
-      senderName,
-      senderHandle,
-      senderAvatar,
-      senderEmail,
-      recipientName,
-      recipientEmail,
-      subject,
-      body,
-      waxSealColor,
-      waxSealEmblem,
-    } = req.body;
-
-    if (!senderEmail || !recipientEmail || !body) {
-      return res.status(400).json({ message: 'Sender email, recipient email, and letter body are required' });
+    const { username, email, avatar } = req.user;
+    const recipientId = textValue(req.body?.recipientId, 24);
+    const body = textValue(req.body?.body, 10000);
+    if (!/^[a-f\d]{24}$/i.test(recipientId) || !body) {
+      return res.status(400).json({ message: 'Choose a reader and write a message.' });
     }
 
+    const recipient = await User.findById(recipientId).select('email username').lean();
+    if (!recipient || recipient.email === email) return res.status(404).json({ message: 'Recipient not found.' });
     const letter = await LiteraryLetter.create({
-      senderName: senderName || 'Sanctuary Scribe',
-      senderHandle: senderHandle || 'scribe',
-      senderAvatar: senderAvatar || '/images/eleanor-avatar.jpg',
-      senderEmail,
-      recipientName: recipientName || 'Kindred Reader',
-      recipientEmail,
-      subject: subject || 'A Dispatched Inscription from Kindred Hands',
+      senderName: username,
+      senderHandle: handleFor(username),
+      senderAvatar: avatar || '',
+      senderEmail: email,
+      recipientName: recipient.username,
+      recipientEmail: recipient.email,
+      subject: textValue(req.body?.subject, 160) || 'A letter from PageTurner',
       body,
-      waxSealColor: waxSealColor || '#7D2235',
-      waxSealEmblem: waxSealEmblem || '❦',
-      opened: false,
+      waxSealColor: textValue(req.body?.waxSealColor, 16) || '#254739',
+      waxSealEmblem: textValue(req.body?.waxSealEmblem, 12) || '❦',
     });
 
     res.status(201).json(letter);
@@ -707,11 +669,11 @@ router.post('/letters', async (req, res, next) => {
 
 // @route   PATCH /community/letters/:id/open
 // @desc    Break wax seal and read a letter
-// @access  Public
-router.patch('/letters/:id/open', async (req, res, next) => {
+// @access  Private
+router.patch('/letters/:id/open', protect, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const letter = await LiteraryLetter.findById(id);
+    const letter = await LiteraryLetter.findOne({ _id: id, recipientEmail: req.user.email });
     if (!letter) {
       return res.status(404).json({ message: 'Letter not found' });
     }
@@ -737,7 +699,7 @@ router.get('/debate', async (req, res, next) => {
   try {
     let debate = await SocraticDebate.findOne({ active: true }).sort({ createdAt: -1 });
     if (!debate) {
-      debate = await SocraticDebate.create(initialDebates[0]);
+      return res.json(null);
     }
     res.json(debate);
   } catch (error) {
@@ -747,10 +709,10 @@ router.get('/debate', async (req, res, next) => {
 
 // @route   POST /community/debate/vote
 // @desc    Vote for Thesis or Antithesis
-// @access  Public
-router.post('/debate/vote', async (req, res, next) => {
+// @access  Private
+router.post('/debate/vote', protect, async (req, res, next) => {
   try {
-    const { side, userIdentifier } = req.body;
+    const { side } = req.body;
     if (!['thesis', 'antithesis'].includes(side)) {
       return res.status(400).json({ message: 'Side must be thesis or antithesis' });
     }
@@ -760,7 +722,7 @@ router.post('/debate/vote', async (req, res, next) => {
       return res.status(404).json({ message: 'No active debate found' });
     }
 
-    const userId = userIdentifier || 'reader';
+    const userId = String(req.user._id);
 
     // Remove from other side if present
     debate.thesisVotes = debate.thesisVotes.filter((id) => id !== userId);
@@ -792,11 +754,12 @@ router.post('/debate/vote', async (req, res, next) => {
 
 // @route   POST /community/debate/argument
 // @desc    Inscribe an argument to the Socratic Lectern
-// @access  Public
-router.post('/debate/argument', async (req, res, next) => {
+// @access  Private
+router.post('/debate/argument', protect, async (req, res, next) => {
   try {
-    const { author, authorHandle, authorAvatar, stance, text } = req.body;
-    if (!stance || !text || !text.trim()) {
+    const { stance } = req.body;
+    const text = textValue(req.body?.text, 2000);
+    if (!['thesis', 'antithesis'].includes(stance) || !text) {
       return res.status(400).json({ message: 'Stance and argument text are required' });
     }
 
@@ -806,9 +769,9 @@ router.post('/debate/argument', async (req, res, next) => {
     }
 
     const newArg = {
-      author: author || 'Sanctuary Scribe',
-      authorHandle: authorHandle || 'reader',
-      authorAvatar: authorAvatar || '/images/eleanor-avatar.jpg',
+      author: req.user.username,
+      authorHandle: handleFor(req.user.username),
+      authorAvatar: req.user.avatar || '',
       stance,
       text: text.trim(),
       votes: [],
@@ -839,139 +802,109 @@ router.post('/debate/argument', async (req, res, next) => {
 // @route   GET /community/sprint/:parlourSlug
 // @desc    Get active silent sprint for a parlour
 // @access  Public
+const SPRINT_MS = 25 * 60 * 1000;
+const sprintView = (sprint) => {
+  if (!sprint) return null;
+  const data = sprint.toJSON();
+  return { ...data, participants: data.participants.map(({ email: _email, ...participant }) => participant) };
+};
+
 router.get('/sprint/:parlourSlug', async (req, res, next) => {
   try {
-    const { parlourSlug } = req.params;
-    let sprint = await ReadingSprint.findOne({
-      parlourSlug,
-      status: 'active',
-      expiresAt: { $gt: new Date() },
-    });
-
-    if (!sprint) {
-      const parlour = await Parlour.findOne({ slug: parlourSlug }).lean();
-      // Create fresh 25-min sprint
-      sprint = await ReadingSprint.create({
-        parlourSlug,
-        parlourTitle: parlour?.title || `${parlourSlug.charAt(0).toUpperCase() + parlourSlug.slice(1)} Study`,
-        hostName: parlour?.curator || 'Salon Host',
-        hostAvatar: parlour?.curatorAvatar || '/images/eleanor-avatar.jpg',
-        durationMinutes: 25,
-        status: 'active',
-        startedAt: new Date(),
-        expiresAt: new Date(Date.now() + 25 * 60 * 1000),
-        participants: [],
-      });
-    }
-
-    res.json(sprint);
+    const sprint = await ReadingSprint.findOne({ parlourSlug: req.params.parlourSlug })
+      .sort({ startedAt: -1 });
+    res.json(sprintView(sprint));
   } catch (error) {
     next(error);
   }
 });
 
-// @route   POST /community/sprint/:parlourSlug/join
-// @desc    Join an active reading sprint
-// @access  Public
-router.post('/sprint/:parlourSlug/join', async (req, res, next) => {
+router.post('/sprint/:parlourSlug/join', protect, async (req, res, next) => {
   try {
     const { parlourSlug } = req.params;
-    const { name, avatar, email, currentBook } = req.body;
+    const room = await Parlour.findOne({ slug: parlourSlug, archivedAt: null }).lean();
+    if (!room) return res.status(404).json({ message: 'Reading room not found.' });
 
-    const sprint = await ReadingSprint.findOne({
-      parlourSlug,
-      status: 'active',
-      expiresAt: { $gt: new Date() },
-    });
-
+    const now = new Date();
+    let sprint = await ReadingSprint.findOne({ parlourSlug, status: 'active', expiresAt: { $gt: now } });
     if (!sprint) {
-      return res.status(404).json({ message: 'No active sprint found in this parlour' });
-    }
-
-    const participantEmail = email || `${(name || 'reader').toLowerCase().replace(/\s+/g, '')}@pageturner.io`;
-    const existingIndex = sprint.participants.findIndex((p) => p.email === participantEmail);
-
-    if (existingIndex === -1) {
-      sprint.participants.push({
-        name: name || 'Sanctuary Reader',
-        avatar: avatar || '/images/eleanor-avatar.jpg',
-        email: participantEmail,
-        currentBook: currentBook || 'Classical Volume',
-        joinedAt: new Date(),
-        completed: false,
-      });
-      await sprint.save();
-    }
-
-    auditEmitter.logEvent('sprint:joined', { parlourSlug, sprint });
-    res.json({ success: true, sprint });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// @route   POST /community/sprint/:parlourSlug/complete
-// @desc    Complete silent sprint and claim +50 Sanctuary XP in database
-// @access  Public
-router.post('/sprint/:parlourSlug/complete', async (req, res, next) => {
-  try {
-    const { parlourSlug } = req.params;
-    const { email } = req.body;
-
-    if (email) {
-      const user = await User.findOne({ email });
-      if (user) {
-        user.sanctuaryXp = (user.sanctuaryXp || 1240) + 50;
-        user.sanctuaryLevel = Math.floor(user.sanctuaryXp / 300) + 1;
-        await user.save();
-        return res.json({
-          success: true,
-          awardedXp: 50,
-          totalXp: user.sanctuaryXp,
-          level: user.sanctuaryLevel,
-        });
+      await ReadingSprint.init();
+      const windowKey = `${parlourSlug}:${Math.floor(now.getTime() / SPRINT_MS)}`;
+      try {
+        sprint = await ReadingSprint.findOneAndUpdate({ windowKey }, {
+          $setOnInsert: {
+            parlourSlug,
+            parlourTitle: room.title,
+            hostName: req.user.username,
+            startedAt: now,
+            expiresAt: new Date(now.getTime() + SPRINT_MS),
+          },
+        }, { upsert: true, new: true });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        sprint = await ReadingSprint.findOne({ windowKey });
       }
     }
 
-    res.json({ success: true, awardedXp: 50, totalXp: 1290, level: 4 });
+    const { username, avatar, email } = req.user;
+    sprint = await ReadingSprint.findOneAndUpdate({
+      _id: sprint._id, 'participants.email': { $ne: email },
+    }, { $push: { participants: { name: username, avatar, email, currentBook: room.currentBook || '', joinedAt: now } } },
+    { new: true }) || await ReadingSprint.findById(sprint._id);
+
+    const data = sprintView(sprint);
+    auditEmitter.logEvent('sprint:joined', { parlourSlug, sprint: data });
+    res.json({ sprint: data });
   } catch (error) {
     next(error);
   }
 });
 
-// ============================================================
-// 5. PROGRESSION & DAILY INSPIRATION CLAIM
-// ============================================================
-
-// @route   POST /community/claim-daily-xp
-// @desc    Claim daily salon inspiration (+25 XP)
-// @access  Public
-router.post('/claim-daily-xp', async (req, res, next) => {
+router.post('/sprint/:parlourSlug/complete', protect, async (req, res, next) => {
   try {
-    const { email } = req.body;
-    let user = null;
-    if (email) {
-      user = await User.findOne({ email });
-    }
-    if (!user) {
-      user = (await User.findOne({ email: 'admin@pageturner.io' })) || (await User.findOne({}));
-    }
+    const { email, _id } = req.user;
+    const sprintId = textValue(req.body?.sprintId, 24);
+    if (!/^[a-f\d]{24}$/i.test(sprintId)) return res.status(400).json({ message: 'Select a sprint to complete.' });
+    const filter = {
+      _id: sprintId,
+      parlourSlug: req.params.parlourSlug,
+      expiresAt: { $lte: new Date() },
+      participants: { $elemMatch: { email, completed: false } },
+    };
+    const sprint = await ReadingSprint.findOneAndUpdate(filter, {
+      $set: { 'participants.$.completed': true },
+    }, { new: true });
+    if (!sprint) return res.status(409).json({ message: 'This sprint is still running or has already been completed.' });
 
-    if (user) {
-      user.sanctuaryXp = (user.sanctuaryXp || 1240) + 25;
-      user.sanctuaryLevel = Math.floor(user.sanctuaryXp / 300) + 1;
-      user.dailyInspirationClaimedAt = new Date();
-      await user.save();
-
-      return res.json({
-        success: true,
-        sanctuaryXp: user.sanctuaryXp,
-        sanctuaryLevel: user.sanctuaryLevel,
-        claimedAt: user.dailyInspirationClaimedAt,
-      });
+    try {
+      const user = await User.findByIdAndUpdate(_id, [
+        { $set: { sanctuaryXp: { $add: [{ $ifNull: ['$sanctuaryXp', 0] }, 50] } } },
+        { $set: { sanctuaryLevel: { $add: [{ $floor: { $divide: ['$sanctuaryXp', 300] } }, 1] } } },
+      ], { new: true }).select('sanctuaryXp sanctuaryLevel');
+      res.json({ awardedXp: 50, totalXp: user.sanctuaryXp, sprint: sprintView(sprint) });
+    } catch (error) {
+      await ReadingSprint.updateOne({ _id: sprintId, 'participants.email': email }, { $set: { 'participants.$.completed': false } });
+      throw error;
     }
+  } catch (error) {
+    next(error);
+  }
+});
 
-    res.json({ success: true, sanctuaryXp: 1265, sanctuaryLevel: 4 });
+router.post('/claim-daily-xp', protect, async (req, res, next) => {
+  try {
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setUTCHours(0, 0, 0, 0);
+    const user = await User.findOneAndUpdate({
+      _id: req.user._id,
+      $or: [{ dailyInspirationClaimedAt: null }, { dailyInspirationClaimedAt: { $lt: midnight } }],
+    }, [
+      { $set: { sanctuaryXp: { $add: [{ $ifNull: ['$sanctuaryXp', 0] }, 25] }, dailyInspirationClaimedAt: now } },
+      { $set: { sanctuaryLevel: { $add: [{ $floor: { $divide: ['$sanctuaryXp', 300] } }, 1] } } },
+    ], { new: true }).select('sanctuaryXp sanctuaryLevel');
+    if (!user) return res.status(409).json({ message: 'You have already claimed today’s reward.' });
+    res.json({ success: true, sanctuaryXp: user.sanctuaryXp, sanctuaryLevel: user.sanctuaryLevel });
   } catch (error) {
     next(error);
   }
@@ -979,11 +912,10 @@ router.post('/claim-daily-xp', async (req, res, next) => {
 
 // @route   GET /community/user-progress/:email
 // @desc    Get user progression & real reading telemetry from database
-// @access  Public
-router.get('/user-progress/:email', async (req, res, next) => {
+// @access  Private
+router.get('/user-progress/:email', protect, async (req, res, next) => {
   try {
-    const { email } = req.params;
-    const user = await User.findOne({ email }).select('username email avatar sanctuaryXp sanctuaryLevel badges dailyInspirationClaimedAt readingGoal savedShelf createdAt');
+    const user = await User.findById(req.user._id).select('username email avatar sanctuaryXp sanctuaryLevel badges dailyInspirationClaimedAt readingGoal savedShelf createdAt');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -1306,10 +1238,11 @@ router.get('/feed', async (req, res, next) => {
     const scope = req.query.scope || 'global';
     let filter = {};
 
+    if (scope === 'following' && !req.headers.authorization?.startsWith('Bearer ')) {
+      return res.status(401).json({ message: 'Sign in to view followed readers.' });
+    }
     if (scope === 'following' && req.headers.authorization?.startsWith('Bearer ')) {
       try {
-        const jwt = (await import('jsonwebtoken')).default;
-        const { JWT_SECRET } = await import('../config.js');
         const token = req.headers.authorization.split(' ')[1];
         const decoded = jwt.verify(token, JWT_SECRET);
         const me = await User.findById(decoded.id).populate('following', 'username').lean();
@@ -1322,7 +1255,7 @@ router.get('/feed', async (req, res, next) => {
           return res.status(200).json([]);
         }
       } catch {
-        // fallback to global if token invalid
+        return res.status(401).json({ message: 'Sign in to view followed readers.' });
       }
     }
 
@@ -1361,11 +1294,17 @@ router.post('/parlours/:slug/milestones', protect, async (req, res, next) => {
     const parlour = await Parlour.findOne({ slug: req.params.slug });
     if (!parlour) return res.status(404).json({ message: 'Parlour not found' });
 
+    if (req.user.role !== 'admin' && parlour.curator !== req.user.username &&
+      parlour.curatorHandle !== handleFor(req.user.username)) {
+      return res.status(403).json({ message: 'Only the room host can edit the schedule.' });
+    }
+    const chapters = textValue(chapterRange, 100);
+    if (!chapters) return res.status(400).json({ message: 'Enter the chapters or pages for the milestone.' });
     parlour.readingSchedule.push({
-      weekLabel: weekLabel || `Week ${parlour.readingSchedule.length + 1}`,
-      chapterRange: chapterRange || 'Next Chapter',
-      targetDate: targetDate || 'This Sunday',
-      discussionPrompt: discussionPrompt || 'Share your key reflection from this section.',
+      weekLabel: textValue(weekLabel, 80) || `Week ${parlour.readingSchedule.length + 1}`,
+      chapterRange: chapters,
+      targetDate: textValue(targetDate, 30),
+      discussionPrompt: textValue(discussionPrompt, 600),
       spoilerGuarded: Boolean(spoilerGuarded),
     });
 

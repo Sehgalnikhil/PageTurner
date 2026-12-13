@@ -1,50 +1,56 @@
-import React, { createContext, useState, useEffect } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
-export const ThemeContext = createContext();
+export const ThemeContext = createContext({
+  theme: 'ivory',
+  setTheme: () => {},
+  cycleTheme: () => {},
+});
 
-export const THEMES = {
-  IVORY: 'ivory',
-  CANDLELIGHT: 'candlelight',
-  MIDNIGHT: 'midnight',
-};
+const THEME_ORDER = ['ivory', 'candlelight', 'midnight'];
 
 export const ThemeProvider = ({ children }) => {
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('pageturner_theme') || THEMES.IVORY;
+  const [theme, setThemeState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('pt_theme');
+      return THEME_ORDER.includes(saved) ? saved : 'ivory';
+    } catch {
+      return 'ivory';
+    }
   });
 
   useEffect(() => {
-    localStorage.setItem('pageturner_theme', theme);
     const root = document.documentElement;
-
-    // Remove any previous theme classes
-    root.classList.remove('theme-ivory', 'theme-candlelight', 'theme-midnight');
-    root.classList.add(`theme-${theme}`);
-
-    // Update body background for smooth transitions
-    if (theme === THEMES.MIDNIGHT) {
-      document.body.style.backgroundColor = '#131114';
-      document.body.style.color = '#F3EDE2';
-    } else if (theme === THEMES.CANDLELIGHT) {
-      document.body.style.backgroundColor = '#211914';
-      document.body.style.color = '#F8EFE4';
-    } else {
-      document.body.style.backgroundColor = '#FAF7F2';
-      document.body.style.color = '#1C1917';
+    root.classList.remove('theme-candlelight', 'theme-midnight');
+    if (theme === 'candlelight') {
+      root.classList.add('theme-candlelight');
+    } else if (theme === 'midnight') {
+      root.classList.add('theme-midnight');
     }
+    try {
+      localStorage.setItem('pt_theme', theme);
+    } catch { /* ignore storage errors */ }
   }, [theme]);
 
+  const setTheme = (next) => {
+    if (THEME_ORDER.includes(next)) {
+      setThemeState(next);
+    }
+  };
+
   const cycleTheme = () => {
-    setTheme((prev) => {
-      if (prev === THEMES.IVORY) return THEMES.CANDLELIGHT;
-      if (prev === THEMES.CANDLELIGHT) return THEMES.MIDNIGHT;
-      return THEMES.IVORY;
+    setThemeState((prev) => {
+      const idx = THEME_ORDER.indexOf(prev);
+      return THEME_ORDER[(idx + 1) % THEME_ORDER.length];
     });
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, cycleTheme, THEMES }}>
+    <ThemeContext.Provider value={{ theme, setTheme, cycleTheme }}>
       {children}
     </ThemeContext.Provider>
   );
 };
+
+// eslint-disable-next-line react-refresh/only-export-components
+export const useTheme = () => useContext(ThemeContext);
+export default ThemeContext;

@@ -104,7 +104,7 @@ class AIService {
     return 'local-semantic';
   }
 
-  async callLLMJson(prompt) {
+  async callLLMJson(prompt, { signal } = {}) {
     if (process.env.GEMINI_API_KEY) {
       const key = process.env.GEMINI_API_KEY.trim();
       const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
@@ -113,6 +113,7 @@ class AIService {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
           const resp = await fetch(url, {
+            signal,
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -144,6 +145,7 @@ class AIService {
 
     if (process.env.OPENAI_API_KEY && !process.env.OPENAI_API_KEY.startsWith('your_')) {
       const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+        signal,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -167,7 +169,7 @@ class AIService {
   /**
    * Natural-language literary search across catalog
    */
-  async semanticSearchBooks(query, books, limit = 8) {
+  async semanticSearchBooks(query, books, limit = 8, options = {}) {
     const provider = this.getProvider();
     const tokens = expandQueryTokens(query);
 
@@ -196,7 +198,7 @@ From these candidate books, pick up to ${limit} best matches in ranked order.
 Return JSON: { "matches": [ { "id": "...", "reason": "One concise, evocative 1-sentence reason why this fits." } ] }
 Candidates: ${JSON.stringify(catalogSummary)}`;
 
-        const aiResult = await this.callLLMJson(prompt);
+        const aiResult = await this.callLLMJson(prompt, options);
         if (Array.isArray(aiResult?.matches) && aiResult.matches.length > 0) {
           const bookMap = new Map(books.map((b) => [String(b._id), b]));
           const ranked = aiResult.matches

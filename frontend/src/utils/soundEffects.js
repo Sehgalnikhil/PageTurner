@@ -484,7 +484,7 @@ export const stopAmbientSound = () => {
               try {
                 if (node.stop) node.stop();
                 if (node.disconnect) node.disconnect();
-              } catch (_) {}
+              } catch { /* ignore node cleanup errors */ }
             });
           }
         }, 350);
@@ -500,5 +500,5 @@ export const setAmbientVolume = (vol) => {
     if (currentAmbient?.masterGain && audioCtx) {
       currentAmbient.masterGain.gain.linearRampToValueAtTime(vol, audioCtx.currentTime + 0.1);
     }
-  } catch (_) {}
+  } catch { /* ignore volume ramp errors */ }
 };

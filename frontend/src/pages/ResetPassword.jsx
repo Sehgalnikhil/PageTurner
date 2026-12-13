@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   PiLockKeyBold,
-  PiLockKeyOpenBold,
   PiEyeBold,
   PiEyeSlashBold,
   PiCheckCircleFill,
@@ -88,22 +87,22 @@ const ResetPassword = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F3EC] text-[#302A27] selection:bg-[#8D263B]/15">
+    <div className="library-route min-h-screen flex flex-col bg-[var(--library-mat)] text-[var(--library-ink)] selection:bg-[#8D263B]/15">
       <Navbar />
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-12 my-6">
-        <div className="w-full max-w-lg bg-[#FFFDFA] border border-[#E8DED1] rounded-2xl sm:rounded-3xl shadow-[0_20px_60px_-15px_rgba(48,42,39,0.07)] p-8 sm:p-10 relative overflow-hidden transition-all">
+      <main className="library-form-page flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-12 my-6">
+        <div className="w-full max-w-lg edition-panel edition-form-card relative overflow-hidden transition-all">
           
           {/* Top Decorative Indicator */}
-          <div className="flex items-center justify-between pb-5 mb-6 border-b border-[#E8DED1]">
+          <div className="flex items-center justify-between pb-5 mb-6 border-b border-[var(--library-line)]">
             <Link
               to="/login"
-              className="text-xs font-medium text-[#81766D] hover:text-[#8D263B] transition-colors"
+              className="text-xs font-medium text-[var(--library-muted)] hover:text-[#8D263B] transition-colors"
             >
               &larr; Back to Sign In
             </Link>
 
-            <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#81766D]">
+            <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[var(--library-muted)]">
               <PiSparkleBold className="text-[#C6A16B] text-xs" />
               <span>Passphrase Inscription</span>
             </span>
@@ -114,11 +113,11 @@ const ResetPassword = () => {
               <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-2xs">
                 <PiWarningCircleBold className="text-2xl" />
               </div>
-              <h2 className="font-serif text-2xl font-medium text-[#302A27]">
-                Missing Reset Token
+              <h2 className="font-serif text-2xl font-medium text-[var(--library-ink)]">
+                Reset link is incomplete
               </h2>
-              <p className="text-xs sm:text-[13px] text-[#81766D] font-serif italic leading-relaxed">
-                The password reset link appears incomplete or missing the required cryptographic token.
+              <p className="text-xs sm:text-[13px] text-[var(--library-muted)] font-serif italic leading-relaxed">
+                Request a new reset link to continue.
               </p>
               <Link
                 to="/forgot-password"
@@ -133,18 +132,18 @@ const ResetPassword = () => {
                 <div className="w-12 h-12 rounded-xl bg-[#8D263B]/10 text-[#8D263B] border border-[#8D263B]/20 flex items-center justify-center mx-auto mb-3 shadow-2xs">
                   <PiLockKeyBold className="text-xl" />
                 </div>
-                <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#302A27] tracking-tight">
-                  Choose New Key
+                <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[var(--library-ink)] tracking-tight">
+                  Choose a new password
                 </h1>
-                <p className="font-serif italic text-xs sm:text-[13px] text-[#81766D] mt-1.5 leading-relaxed">
-                  Inscribe your new passphrase below to restore access to your private reading shelf.
+                <p className="font-serif italic text-xs sm:text-[13px] text-[var(--library-muted)] mt-1.5 leading-relaxed">
+                  Enter and confirm your new password.
                 </p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4.5">
                 {/* New Password */}
                 <div>
-                  <label className="block text-xs font-medium text-[#302A27] mb-1.5">
+                  <label className="block text-xs font-medium text-[var(--library-ink)] mb-1.5">
                     New Passphrase
                   </label>
                   <div className="relative">
@@ -154,12 +153,12 @@ const ResetPassword = () => {
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="At least 5 characters"
                       autoFocus
-                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-[#E8DED1] bg-[#FFFDFA] text-xs text-[#302A27] placeholder:text-[#81766D]/50 focus:outline-none focus:border-[#8D263B] focus:ring-2 focus:ring-[#8D263B]/10 transition-all shadow-2xs"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-[var(--library-line)] bg-[var(--library-white)] text-xs text-[var(--library-ink)] placeholder:text-[#81766D]/50 focus:outline-none focus:border-[#8D263B] focus:ring-2 focus:ring-[#8D263B]/10 transition-all shadow-2xs"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#81766D] hover:text-[#302A27] p-1 cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--library-muted)] hover:text-[var(--library-ink)] p-1 cursor-pointer"
                     >
                       {showPassword ? <PiEyeSlashBold className="text-sm" /> : <PiEyeBold className="text-sm" />}
                     </button>
@@ -190,7 +189,7 @@ const ResetPassword = () => {
                           }`}
                         />
                       </div>
-                      <span className="text-[10px] font-mono text-[#81766D] block">
+                      <span className="text-[10px] font-mono text-[var(--library-muted)] block">
                         Strength: {strength.text}
                       </span>
                     </div>
@@ -199,7 +198,7 @@ const ResetPassword = () => {
 
                 {/* Confirm Password */}
                 <div>
-                  <label className="block text-xs font-medium text-[#302A27] mb-1.5">
+                  <label className="block text-xs font-medium text-[var(--library-ink)] mb-1.5">
                     Confirm Passphrase
                   </label>
                   <input
@@ -207,7 +206,7 @@ const ResetPassword = () => {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat passphrase"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DED1] bg-[#FFFDFA] text-xs text-[#302A27] placeholder:text-[#81766D]/50 focus:outline-none focus:border-[#8D263B] focus:ring-2 focus:ring-[#8D263B]/10 transition-all shadow-2xs"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--library-line)] bg-[var(--library-white)] text-xs text-[var(--library-ink)] placeholder:text-[#81766D]/50 focus:outline-none focus:border-[#8D263B] focus:ring-2 focus:ring-[#8D263B]/10 transition-all shadow-2xs"
                   />
                 </div>
 
@@ -237,11 +236,11 @@ const ResetPassword = () => {
               <div className="w-14 h-14 rounded-full bg-[#879783]/15 text-[#879783] border border-[#879783]/30 flex items-center justify-center mx-auto shadow-2xs">
                 <PiCheckCircleFill className="text-2xl" />
               </div>
-              <h2 className="font-serif text-2xl font-medium text-[#302A27]">
-                Key Updated Successfully
+              <h2 className="font-serif text-2xl font-medium text-[var(--library-ink)]">
+                Password updated
               </h2>
-              <p className="text-xs sm:text-[13px] text-[#81766D] font-serif italic leading-relaxed">
-                Your passphrase has been updated in the sanctuary ledger. Redirecting you to sign in...
+              <p className="text-xs sm:text-[13px] text-[var(--library-muted)] font-serif italic leading-relaxed">
+                Taking you back to sign in…
               </p>
               <Link
                 to="/login"

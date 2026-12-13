@@ -1,18 +1,15 @@
-import React from 'react';
 import {
   PiUsersBold,
   PiBookOpenBold,
   PiClockBold,
   PiCheckBold,
   PiArrowRightBold,
-  PiSparkleBold,
 } from 'react-icons/pi';
 
 const ParlourCard = ({
   parlour,
   onEnter,
   onToggleJoin,
-  compact = false,
 }) => {
   const isJoined = Boolean(parlour.joined);
 
@@ -41,14 +38,6 @@ const ParlourCard = ({
           <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#FFFCF6]/90 backdrop-blur-md text-[#32221D] text-[10.5px] font-mono uppercase tracking-wider font-semibold border border-[#E9DDCC]/80 shadow-xs">
             {parlour.category || 'Reading Circle'}
           </div>
-
-          {/* Active Readers Online Badge */}
-          {parlour.activeNow > 0 && (
-            <div className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[#E8C4A0] text-[10px] font-mono flex items-center gap-1.5 border border-white/10">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{parlour.activeNow} online</span>
-            </div>
-          )}
 
           {/* Joined Status Badge on Image */}
           {isJoined && (

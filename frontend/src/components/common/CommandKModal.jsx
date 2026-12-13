@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useContext } from 'react';
+import { useState, useEffect, useRef, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PiMagnifyingGlassBold,
@@ -8,8 +8,6 @@ import {
   PiSparkleBold,
   PiTagBold,
   PiPlusBold,
-  PiArrowRightBold,
-  PiSpeakerHighBold,
   PiMoonBold,
   PiSunDimBold,
   PiCrownBold,
@@ -19,7 +17,9 @@ import { ReadingListContext } from '../../context/ReadingListContext';
 import { bookService } from '../../services/api';
 import { getBookCoverUrl } from '../../utils/imageHelper';
 
-const CommandKModal = ({ isOpen, onClose, books = [], onOpenBookplate }) => {
+const EMPTY_BOOKS = [];
+
+const CommandKModal = ({ isOpen, onClose, books = EMPTY_BOOKS, onOpenBookplate, onOpenSurprise }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [catalogBooks, setCatalogBooks] = useState(books);
@@ -43,29 +43,33 @@ const CommandKModal = ({ isOpen, onClose, books = [], onOpenBookplate }) => {
     }
   }, [books, isOpen]);
 
-  // Focus input when opened
   useEffect(() => {
-    if (isOpen) {
-      setQuery('');
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    const previous = document.activeElement;
+    setQuery('');
+    setSelectedIndex(0);
+    inputRef.current?.focus();
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      if (document.activeElement === document.body) previous?.focus();
+    };
+  }, [isOpen, onClose]);
 
   // Standard quick actions available in the command palette
   const quickActions = [
     {
       id: 'action-blind-date',
-      title: 'Draw Mystery Parcel (Blind Date)',
-      subtitle: 'Crack the wax seal and unwrap a fate-chosen volume',
+      title: 'Surprise me with a book',
+      subtitle: 'Reveal a mystery book from the library',
       icon: PiSparkleBold,
       badge: 'Interactive',
       perform: () => {
         onClose();
-        const el = document.getElementById('blind-date-section');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+        onOpenSurprise?.();
       },
     },
     {
@@ -150,9 +154,7 @@ const CommandKModal = ({ isOpen, onClose, books = [], onOpenBookplate }) => {
 
   // Keyboard navigation listener (Arrow Up / Down / Enter / Escape)
   const handleKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      onClose();
-    } else if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex((prev) => (prev + 1) % Math.max(1, totalItems.length));
     } else if (e.key === 'ArrowUp') {
@@ -177,18 +179,22 @@ const CommandKModal = ({ isOpen, onClose, books = [], onOpenBookplate }) => {
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-black/60 backdrop-blur-md animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search PageTurner"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-[#FAF7F2] text-stone-900 rounded-2xl shadow-2xl border border-stone-300 overflow-hidden flex flex-col max-h-[75vh]"
+        className="library-dialog-panel edition-search w-full max-w-2xl bg-[#FAF7F2] text-stone-900 rounded-2xl shadow-2xl border border-stone-300 overflow-hidden flex flex-col max-h-[75vh]"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
         {/* Search Header Bar */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-stone-200 bg-white">
+        <div className="flex items-center gap-3 edition-search-header px-5 py-4 border-b">
           <PiMagnifyingGlassBold className="text-xl text-stone-400 flex-shrink-0" />
           <input
             ref={inputRef}
+            aria-label="Search books, authors, genres, or actions"
             type="text"
             value={query}
             onChange={(e) => {
@@ -196,7 +202,7 @@ const CommandKModal = ({ isOpen, onClose, books = [], onOpenBookplate }) => {
               setSelectedIndex(0);
             }}
             placeholder="Search books, authors, genres, or actions..."
-            className="w-full bg-transparent border-none text-base sm:text-lg font-serif text-stone-900 placeholder:text-stone-400 focus:outline-none"
+            className="w-full bg-transparent border-none text-base sm:text-lg font-serif text-[var(--library-ink)] placeholder:text-[var(--library-muted)] focus:outline-none"
           />
           {query ? (
             <button

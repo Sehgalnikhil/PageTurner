@@ -1,7 +1,14 @@
 import axios from 'axios';
+import { readAuthSession } from '../utils/authSession';
 
 // Centralized Axios Instance with Interceptors
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5555';
+const developmentApi = () => {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return 'http://localhost:5555';
+  const url = new URL(window.location.origin);
+  url.port = '5555';
+  return url.origin;
+};
+export const API_BASE_URL = import.meta.env.VITE_API_URL || developmentApi();
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -14,11 +21,11 @@ const api = axios.create({
 // Request Interceptor: Inject JWT token into Authorization header if available
 api.interceptors.request.use(
   (config) => {
-    const userInfo = localStorage.getItem('userInfo');
+    const userInfo = readAuthSession();
     if (userInfo) {
       try {
         const parsed = JSON.parse(userInfo);
-        if (parsed.token) {
+        if (parsed.token && !config.headers.Authorization) {
           config.headers.Authorization = `Bearer ${parsed.token}`;
         }
       } catch (e) {
@@ -52,17 +59,138 @@ api.interceptors.response.use(
 
 export default api;
 
-// In-memory instant LRU cache for 0ms hover-prefetched book details
+// ============================================================================
+// Sub-Millisecond (<1ms) In-Memory SWR Cache & In-Flight Request Deduplication
+// ============================================================================
+const responseCache = new Map(); // cacheKey -> { response, fetchedAt }
+const inFlightRequests = new Map(); // cacheKey -> Promise
 const bookDetailCache = new Map();
+
+const CACHEABLE_GET_PREFIXES = [
+  '/books',
+  '/community/parlours',
+  '/community/posts',
+  '/community/readers',
+  '/community/stats',
+  '/community/marginalia',
+  '/community/debate',
+  '/community/lists',
+  '/community/feed',
+  '/community/wrapped',
+  '/admin/announcement/public',
+  '/billing/plans',
+  '/reader/books',
+];
+
+const STALE_TIME_MS = 8_000; // Serve from memory in <0.1ms and refresh silently after 8s
+const MAX_AGE_MS = 90_000;
+
+function buildCacheKey(url, config = {}) {
+  const params = config?.params ? JSON.stringify(config.params, Object.keys(config.params).sort()) : '';
+  let token = '';
+  try { token = JSON.parse(readAuthSession())?.token || ''; } catch { /* ignore an invalid session */ }
+  return `${url}?${params}|${token}`;
+}
+
+function isCacheableGet(url, config) {
+  if (config?.cache === false) return false;
+  return CACHEABLE_GET_PREFIXES.some((prefix) => url.startsWith(prefix));
+}
+
+export function invalidateClientCache(url = '') {
+  const rootSegment = '/' + (url.split('?')[0].split('/').filter(Boolean)[0] || '');
+  if (!rootSegment || rootSegment === '/admin') {
+    responseCache.clear();
+    bookDetailCache.clear();
+    return;
+  }
+  for (const key of responseCache.keys()) {
+    if (key.startsWith(rootSegment)) {
+      responseCache.delete(key);
+    }
+  }
+  if (rootSegment === '/books') {
+    bookDetailCache.clear();
+  }
+}
+
+const rawGet = api.get.bind(api);
+const rawPost = api.post.bind(api);
+const rawPut = api.put.bind(api);
+const rawPatch = api.patch.bind(api);
+const rawDelete = api.delete.bind(api);
+
+api.get = (url, config = {}) => {
+  if (!isCacheableGet(url, config)) {
+    return rawGet(url, config);
+  }
+
+  const key = buildCacheKey(url, config);
+  const now = Date.now();
+  const cached = responseCache.get(key);
+
+  if (cached && now - cached.fetchedAt < MAX_AGE_MS) {
+    // Stale-while-revalidate: refresh quietly in background if older than STALE_TIME_MS
+    if (now - cached.fetchedAt > STALE_TIME_MS && !inFlightRequests.has(key)) {
+      const bgReq = rawGet(url, config)
+        .then((res) => {
+          responseCache.set(key, { response: res, fetchedAt: Date.now() });
+          return res;
+        })
+        .catch(() => { })
+        .finally(() => inFlightRequests.delete(key));
+      inFlightRequests.set(key, bgReq);
+    }
+    return Promise.resolve(cached.response);
+  }
+
+  // Deduplicate concurrent identical GET requests
+  if (inFlightRequests.has(key)) {
+    return inFlightRequests.get(key);
+  }
+
+  const reqPromise = rawGet(url, config)
+    .then((res) => {
+      responseCache.set(key, { response: res, fetchedAt: Date.now() });
+      if (responseCache.size > 250) {
+        responseCache.delete(responseCache.keys().next().value);
+      }
+      return res;
+    })
+    .finally(() => {
+      inFlightRequests.delete(key);
+    });
+
+  inFlightRequests.set(key, reqPromise);
+  return reqPromise;
+};
+
+api.post = (url, data, config) => {
+  invalidateClientCache(url);
+  return rawPost(url, data, config);
+};
+api.put = (url, data, config) => {
+  invalidateClientCache(url);
+  return rawPut(url, data, config);
+};
+api.patch = (url, data, config) => {
+  invalidateClientCache(url);
+  return rawPatch(url, data, config);
+};
+api.delete = (url, config) => {
+  invalidateClientCache(url);
+  return rawDelete(url, config);
+};
 
 // Modular API Services
 export const bookService = {
-  getAll: (params) => api.get('/books', { params }),
-  getById: (id) => {
-    if (bookDetailCache.has(id)) {
+  getAll: (params, { fresh = false } = {}) =>
+    api.get('/books', fresh ? { params, cache: false, headers: { 'Cache-Control': 'no-cache' } } : { params }),
+  getById: (id, { fresh = false } = {}) => {
+    if (!fresh && bookDetailCache.has(id)) {
       return Promise.resolve({ data: bookDetailCache.get(id), fromCache: true });
     }
-    return api.get(`/books/${id}`).then((res) => {
+    return api.get(`/books/${id}`, fresh ? { cache: false, headers: { 'Cache-Control': 'no-cache' } } : {}).then((res) => {
       bookDetailCache.set(id, res.data);
       return res;
     });
@@ -109,8 +237,6 @@ export const authService = {
     const data = typeof payload === 'string' ? { avatar: payload } : payload;
     return api.put('/auth/avatar', data);
   },
-  getRealUsers: () => api.get('/auth/real-users'),
-  switchAccount: (data) => api.post('/auth/switch-account', data),
   forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
   resetPassword: (data) => api.post('/auth/reset-password', data),
   getEmailPreviewUrl: (username, email) =>
@@ -125,11 +251,24 @@ export const systemService = {
   getInfo: () => api.get('/system/info'),
   getEvents: () => api.get('/system/events'),
   getFsDemo: () => api.get('/system/fs-demo'),
+  subscribeToDispatch: (email) => api.post('/system/dispatch/subscribe', { email }),
   getHealth: () => api.get('/health'),
+  getSiteSettings: () => api.get('/system/site-settings'),
 };
 
 export const adminService = {
   getStats: () => api.get('/admin/stats'),
+  createBook: (data) => api.post('/admin/books', data),
+  updateAccount: (id, data) => api.patch(`/admin/users/${id}`, data),
+  getModeration: (kind, params) => api.get(`/admin/moderation/${kind}`, { params }),
+  updateModeration: (kind, id, data) => api.patch(`/admin/moderation/${kind}/${id}`, data),
+  deleteModeration: (kind, id) => api.delete(`/admin/moderation/${kind}/${id}`),
+  deleteReply: (id, replyId) => api.delete(`/admin/moderation/posts/${id}/replies/${replyId}`),
+  createDebate: (data) => api.post('/admin/moderation/debates', data),
+  getOperations: (params) => api.get('/admin/operations', { params }),
+  removeSubscriber: (id) => api.delete(`/admin/subscribers/${id}`),
+  updateSiteSettings: (data) => api.put('/admin/site-settings', data),
+  downloadBackup: () => api.get('/admin/backup/json', { responseType: 'blob' }),
   getUsers: (params) => api.get('/admin/users', { params }),
   updateUserRole: (id, role) => api.put(`/admin/users/${id}/role`, { role }),
   deleteUser: (id) => api.delete(`/admin/users/${id}`),
@@ -141,67 +280,79 @@ export const adminService = {
   quickEditBook: (id, data) => api.put(`/admin/books/${id}/quick-edit`, data),
   bulkDeleteBooks: (ids) => api.post('/admin/books/bulk-delete', { ids }),
   bulkUpdateCategory: (ids, category) => api.post('/admin/books/bulk-category', { ids, category }),
-  getAuditLogs: () => api.get('/admin/audit-logs'),
+  getAuditLogs: (params) => api.get('/admin/audit-logs', { params }),
   getAnnouncement: () => api.get('/admin/announcement'),
-  getPublicAnnouncement: () => api.get('/admin/announcement/public'),
+  getPublicAnnouncement: () => api.get('/admin/announcement/public', { cache: false, headers: { 'Cache-Control': 'no-cache' } }),
   updateAnnouncement: (data) => api.put('/admin/announcement', data),
   reseedCatalog: () => api.post('/admin/reseed'),
   getBackupJsonUrl: () => `${API_BASE_URL}/admin/backup/json`,
   getExportCsvUrl: () => `${API_BASE_URL}/books/export/csv`,
 };
 
+const communityRead = (url, params) => api.get(url, {
+  params,
+  cache: false,
+  headers: { 'Cache-Control': 'no-cache' },
+});
+
+export const studioService = {
+  getState: (room) => communityRead(`/studio/${encodeURIComponent(room)}`),
+  action: (room, action, data) => api.post(`/studio/${encodeURIComponent(room)}/${action}`, data),
+  update: (room, action, data) => api.put(`/studio/${encodeURIComponent(room)}/${action}`, data),
+  deleteSealed: (room, id) => api.delete(`/studio/${encodeURIComponent(room)}/sealed/${encodeURIComponent(id)}`),
+};
+
 export const communityService = {
-  getParlours: (params) => api.get('/community/parlours', { params }),
-  getParlourBySlug: (slug) => api.get(`/community/parlours/${slug}`),
+  getParlours: (params) => communityRead('/community/parlours', params),
+  getParlourBySlug: (slug) => communityRead(`/community/parlours/${encodeURIComponent(slug)}`),
   createParlour: (data) => api.post('/community/parlours', data),
-  toggleJoinParlour: (slug, username) => api.post(`/community/parlours/${slug}/join`, { username }),
-  getPosts: (params) => api.get('/community/posts', { params }),
+  toggleJoinParlour: (slug) => api.post(`/community/parlours/${slug}/join`),
+  getPosts: (params) => communityRead('/community/posts', params),
   createPost: (data) => api.post('/community/posts', data),
   deletePost: (id) => api.delete(`/community/posts/${id}`),
-  toggleLikePost: (id, username) => api.post(`/community/posts/${id}/like`, { username }),
-  toggleBookmarkPost: (id, username) => api.post(`/community/posts/${id}/bookmark`, { username }),
+  toggleLikePost: (id) => api.post(`/community/posts/${id}/like`),
+  toggleBookmarkPost: (id) => api.post(`/community/posts/${id}/bookmark`),
   addComment: (id, data) => api.post(`/community/posts/${id}/comments`, data),
   getCommunityReaders: () => api.get('/community/readers'),
   getStats: () => api.get('/community/stats'),
   // 1. Marginalia Exchange
-  getMarginalia: (params) => api.get('/community/marginalia', { params }),
+  getMarginalia: (params) => communityRead('/community/marginalia', params),
   createMarginalia: (data) => api.post('/community/marginalia', data),
-  reactMarginalia: (id, reactionType, userIdentifier) =>
-    api.post(`/community/marginalia/${id}/react`, { reactionType, userIdentifier }),
+  reactMarginalia: (id, reactionType) => api.post(`/community/marginalia/${id}/react`, { reactionType }),
   // 2. Literary Mailbox & Letters
-  getLetters: (email) => api.get('/community/letters', { params: { email } }),
+  getLetterRecipients: () => communityRead('/community/letters/recipients'),
+  getLetters: () => communityRead('/community/letters'),
   sendLetter: (data) => api.post('/community/letters', data),
   openLetter: (id) => api.patch(`/community/letters/${id}/open`),
   // 3. Socratic Debate
-  getDebate: () => api.get('/community/debate'),
-  voteDebate: (side, userIdentifier) =>
-    api.post('/community/debate/vote', { side, userIdentifier }),
+  getDebate: () => communityRead('/community/debate'),
+  voteDebate: (side) => api.post('/community/debate/vote', { side }),
   addDebateArgument: (data) => api.post('/community/debate/argument', data),
   // 4. Silent Reading Sprints
-  getSprint: (slug) => api.get(`/community/sprint/${slug}`),
-  joinSprint: (slug, data) => api.post(`/community/sprint/${slug}/join`, data),
+  getSprint: (slug) => communityRead(`/community/sprint/${encodeURIComponent(slug)}`),
+  joinSprint: (slug) => api.post(`/community/sprint/${slug}/join`),
   completeSprint: (slug, data) => api.post(`/community/sprint/${slug}/complete`, data),
   // 5. Sanctuary XP & Progression
-  claimDailyXp: (data) => api.post('/community/claim-daily-xp', data),
+  claimDailyXp: () => api.post('/community/claim-daily-xp'),
   getUserProgress: (email) => api.get(`/community/user-progress/${encodeURIComponent(email)}`),
   // 6. Phase 3: Wrapped
   getWrapped: (year = 2026) => api.get(`/community/wrapped/${year}`),
   // 7. Phase 4: Reader Profiles, Social Lists, Activity Feed & Book Club Schedule
   getReaderProfile: (handle) => api.get(`/community/readers/${encodeURIComponent(handle)}`),
   toggleFollowReader: (handle) => api.post(`/community/readers/${encodeURIComponent(handle)}/follow`),
-  getSocialLists: (params) => api.get('/community/lists', { params }),
-  getSocialListById: (id) => api.get(`/community/lists/${id}`),
+  getSocialLists: (params) => communityRead('/community/lists', params),
+  getSocialListById: (id) => communityRead(`/community/lists/${id}`),
   createSocialList: (data) => api.post('/community/lists', data),
   toggleLikeSocialList: (id) => api.post(`/community/lists/${id}/like`),
   cloneSocialList: (id) => api.post(`/community/lists/${id}/clone`),
-  getActivityFeed: (scope = 'global') => api.get('/community/feed', { params: { scope } }),
+  getActivityFeed: (scope = 'global') => communityRead('/community/feed', { scope }),
   addParlourMilestone: (slug, data) => api.post(`/community/parlours/${slug}/milestones`, data),
   getDebateAiSynthesis: () => api.post('/community/debate/ai-synthesis'),
   aiCurateList: (theme) => api.post('/community/lists/ai-curate', { theme }),
 };
 
 export const readerService = {
-  getBookForReading: (bookId) => api.get(`/reader/books/${bookId}`),
+  getBookForReading: (bookId) => communityRead(`/reader/books/${bookId}`),
   getProgress: (bookId) => api.get(`/reader/progress/${bookId}`),
   saveProgress: (bookId, data) => api.put(`/reader/progress/${bookId}`, data),
   getAnnotations: (bookId) => api.get(`/reader/annotations/${bookId}`),
@@ -216,9 +367,40 @@ export const billingService = {
   getPlans: () => api.get('/billing/plans'),
   getStatus: () => api.get('/billing/status'),
   createCheckoutSession: (data) => api.post('/billing/create-checkout-session', data),
-  completeSandboxSession: (data) => api.post('/billing/sandbox-complete', data),
+  getCheckoutSession: (id) => api.get(`/billing/checkout-session/${encodeURIComponent(id)}`),
   createPortalSession: (returnUrl) => api.post('/billing/create-portal-session', { returnUrl }),
   cancelSubscription: () => api.post('/billing/cancel'),
   createRazorpayOrder: (data) => api.post('/api/create-order', data),
   verifyRazorpayPayment: (data) => api.post('/api/verify-payment', data),
+};
+
+export const workbenchService = {
+  getRecap: (book) => communityRead(`/reading-workbench/checkpoints/${book}`),
+  saveChapter: (book, data) => api.put(`/reading-workbench/checkpoints/${book}`, data),
+  getQueue: (minutes) => communityRead('/reading-workbench/queue', { minutes }),
+  getPassages: () => communityRead('/reading-workbench/passages'),
+  getConnections: () => communityRead('/reading-workbench/connections'),
+  connectPassages: (data) => api.post('/reading-workbench/connections', data),
+  removeConnection: (id) => api.delete(`/reading-workbench/connections/${id}`),
+  getCircles: (filters) => communityRead('/reading-workbench/circles', filters),
+  saveCircle: (slug, data) => api.put(`/reading-workbench/rooms/${encodeURIComponent(slug)}/circle`, data),
+  getThreads: (slug) => communityRead(`/reading-workbench/rooms/${encodeURIComponent(slug)}/threads`),
+  createThread: (slug, data) => api.post(`/reading-workbench/rooms/${encodeURIComponent(slug)}/threads`, data),
+  reply: (slug, thread, text) => api.post(`/reading-workbench/rooms/${encodeURIComponent(slug)}/threads/${thread}/replies`, { text }),
+  removeThread: (slug, thread) => api.delete(`/reading-workbench/rooms/${encodeURIComponent(slug)}/threads/${thread}`),
+};
+
+const liveRoomRequest = (slug, action, data, token) => api.post(
+  `/live-rooms/${encodeURIComponent(slug)}/${action}`, data, { headers: { Authorization: `Bearer ${token}` } },
+);
+
+export const liveRoomService = {
+  active: (room) => api.get('/live-rooms/active', { cache: false, params: { room } }),
+  hand: (slug, data, token) => liveRoomRequest(slug, 'hand', data, token),
+  message: (slug, data, token) => liveRoomRequest(slug, 'messages', data, token),
+  timer: (slug, data, token) => liveRoomRequest(slug, 'timer', data, token),
+  join: (slug, token) => liveRoomRequest(slug, 'join', {}, token),
+  sync: (slug, data, token) => liveRoomRequest(slug, 'sync', data, token),
+  signal: (slug, data, token) => liveRoomRequest(slug, 'signal', data, token),
+  leave: (slug, session, token) => liveRoomRequest(slug, 'leave', { session }, token),
 };

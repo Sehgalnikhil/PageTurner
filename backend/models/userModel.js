@@ -55,6 +55,9 @@ const userSchema = mongoose.Schema(
     },
     followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    suspendedAt: { type: Date, default: null },
+    sessionsRevokedAt: { type: Date, default: null },
+    adminPlanOverride: { type: String, enum: ['free', 'patron', 'curator', null], default: null },
     // Monetization & Subscription Entitlements
     plan: {
       type: String,

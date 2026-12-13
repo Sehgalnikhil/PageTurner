@@ -1,9 +1,8 @@
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import {
   PiCaretLeftBold,
   PiCaretRightBold,
   PiPlusBold,
-  PiSparkleBold,
   PiClockBold,
   PiFireBold,
   PiHeartBold,

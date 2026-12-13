@@ -14,6 +14,7 @@ import readerRoute from './routes/readerRoute.js';
 import billingRoute from './routes/billingRoute.js';
 import razorpayRoute from './routes/razorpayRoute.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+import { fastCacheMiddleware } from './middleware/fastCache.js';
 import { seedDemoUsers } from './utils/seedDemoUsers.js';
 import { seedComprehensiveBooks } from './utils/seedComprehensiveBooks.js';
 import { seedCommunityData } from './utils/seedCommunityData.js';
@@ -22,6 +23,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
+app.set('etag', 'weak');
 
 // Mount Stripe raw-body webhook before JSON parser
 app.use('/billing/webhook', (req, res, next) => billingRoute(req, res, next));
@@ -36,17 +39,20 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 // CORS Middleware
 app.use(cors());
 
-// HTTP Request-Response Lifecycle Timing Middleware
+// HTTP Request-Response Lifecycle Timing Middleware (sub-ms precision)
 app.use((req, res, next) => {
-  const start = Date.now();
+  const start = process.hrtime.bigint();
   res.on('finish', () => {
-    const duration = Date.now() - start;
+    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
     if (NODE_ENV !== 'test') {
-      console.log(`[HTTP ${req.method}] ${req.originalUrl} - ${res.statusCode} (${duration}ms)`);
+      console.log(`[HTTP ${req.method}] ${req.originalUrl} - ${res.statusCode} (${durationMs.toFixed(2)}ms)`);
     }
   });
   next();
 });
+
+// Ultra-fast <1ms in-memory + gzip response cache for read-heavy routes
+app.use(fastCacheMiddleware);
 
 // Static File Serving (Multer upload destination & fast cover cache with 30-day browser caching)
 app.use(
@@ -113,11 +119,10 @@ mongoose
     // Graceful Process Termination
     const gracefulShutdown = () => {
       console.log('\n🛑 Closing server gracefully...');
-      server.close(() => {
-        mongoose.connection.close(false, () => {
-          console.log('MongoDB connection closed.');
-          process.exit(0);
-        });
+      server.close(async () => {
+        await mongoose.connection.close(false);
+        console.log('MongoDB connection closed.');
+        process.exit(0);
       });
     };
 

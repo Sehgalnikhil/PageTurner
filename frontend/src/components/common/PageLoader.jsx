@@ -1,4 +1,3 @@
-import React from 'react';
 import { PiBookOpenBold } from 'react-icons/pi';
 
 const PageLoader = () => {

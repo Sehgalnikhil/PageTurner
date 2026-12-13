@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect } from 'react';
+import { useCallback, useContext, useState, useEffect, useId, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   PiBooksBold,
@@ -12,46 +12,74 @@ import {
   PiCloudRainBold,
   PiFlameBold,
   PiClockBold,
-  PiTagBold,
   PiCompassBold,
   PiStackBold,
   PiBookOpenBold,
   PiCrownBold,
   PiSparkleBold,
   PiArrowRightBold,
-  PiFeatherBold,
-  PiBellBold,
   PiCaretDownBold,
   PiHouseBold,
   PiColumnsBold,
+  PiSunBold,
+  PiMoonBold,
+  PiIdentificationCardBold,
 } from 'react-icons/pi';
 import { AuthContext } from '../context/AuthContext';
 import { ReadingListContext } from '../context/ReadingListContext';
+import { useTheme } from '../context/ThemeContext';
 import { adminService, bookService } from '../services/api';
 import { startAmbientSound, stopAmbientSound } from '../utils/soundEffects';
 import { useLiveStream } from '../utils/liveEvents';
+import ScrollProgress from './layout/ScrollProgress';
 import CommandKModal from './common/CommandKModal';
-import BookplateModal from './home/BookplateModal';
 import ReaderPassportModal from './ReaderPassportModal';
 import AtmosphereDrawer from './common/AtmosphereDrawer';
 
-const Navbar = ({ totalBooks = 0 }) => {
+import BookplateModal from './home/BookplateModal';
+import BlindDateModal from './home/BlindDateModal';
+
+const soundscapes = {
+  off: { label: 'Soundscape', icon: PiSpeakerHighBold },
+  rain: { label: 'Rain', icon: PiCloudRainBold },
+  fireplace: { label: 'Hearth', icon: PiFlameBold },
+  clock: { label: 'Clock', icon: PiClockBold },
+};
+
+const Navbar = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showCommandK, setShowCommandK] = useState(false);
   const [showBookplate, setShowBookplate] = useState(false);
+  const [showSurprise, setShowSurprise] = useState(false);
+  const closeCommandK = useCallback(() => setShowCommandK(false), []);
   const [showPassport, setShowPassport] = useState(false);
   const [showAtmosphereDrawer, setShowAtmosphereDrawer] = useState(false);
   const [ambientSound, setAmbientSound] = useState('off'); // 'off' | 'rain' | 'fireplace' | 'clock'
   const [announcement, setAnnouncement] = useState(null);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const { user, logout, isAdmin } = useContext(AuthContext);
-  const { count: bookmarkCount, setIsDrawerOpen } = useContext(ReadingListContext);
+  const { count: bookmarkCount, readingList, setIsDrawerOpen } = useContext(ReadingListContext);
+  const { theme, cycleTheme } = useTheme();
   const location = useLocation();
+  const accountPanelId = useId();
+  const accountButton = useRef(null);
+  const sound = soundscapes[ambientSound];
+  const SoundIcon = sound.icon;
+  const ThemeIcon = theme === 'midnight' ? PiMoonBold : theme === 'candlelight' ? PiFlameBold : PiSunBold;
+  const searchShortcut = /Mac|iPad|iPhone/.test(navigator.userAgent) ? '⌘ K' : 'Ctrl K';
+
+  const readingGoal = user?.readingGoal || Number(localStorage.getItem('pt_reading_goal')) || 24;
+  const finishedCount = Array.isArray(readingList)
+    ? readingList.filter((b) => b.status === 'finished').length
+    : 0;
+  const goalPct = Math.min(1, Math.max(0, finishedCount / Math.max(1, readingGoal)));
+  const ringCircumference = 2 * Math.PI * 15;
+  const ringOffset = ringCircumference * (1 - goalPct);
 
   // Real-time SSE connection & live announcement sync
-  const { status: liveStatus, activeReaders } = useLiveStream({
+  useLiveStream({
     'announcement:updated': (payload) => {
       if (payload?.announcement) {
         setAnnouncement(payload.announcement);
@@ -59,19 +87,6 @@ const Navbar = ({ totalBooks = 0 }) => {
       }
     },
   });
-
-  // Scroll Progress Tracking for Editorial Reading Journey Bar
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-      if (scrollable > 0) {
-        setScrollProgress(Math.min(1, Math.max(0, window.scrollY / scrollable)));
-      }
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
 
   // Load public broadcast banner
   useEffect(() => {
@@ -97,20 +112,34 @@ const Navbar = ({ totalBooks = 0 }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    const onStop = () => setAmbientSound('off');
+    const onDocClick = () => setAccountMenuOpen(false);
+    window.addEventListener('pt:ambient-stopped', onStop);
+    if (accountMenuOpen) window.addEventListener('click', onDocClick);
+    return () => {
+      window.removeEventListener('pt:ambient-stopped', onStop);
+      window.removeEventListener('click', onDocClick);
+    };
+  }, [accountMenuOpen]);
+
   const handleCycleAmbient = () => {
+    let next = 'off';
     if (ambientSound === 'off') {
+      next = 'rain';
       startAmbientSound('rain', 0.25);
-      setAmbientSound('rain');
     } else if (ambientSound === 'rain') {
+      next = 'fireplace';
       startAmbientSound('fireplace', 0.35);
-      setAmbientSound('fireplace');
     } else if (ambientSound === 'fireplace') {
+      next = 'clock';
       startAmbientSound('clock', 0.35);
-      setAmbientSound('clock');
     } else {
+      next = 'off';
       stopAmbientSound();
-      setAmbientSound('off');
     }
+    setAmbientSound(next);
+    window.dispatchEvent(new CustomEvent('pt:ambient-changed', { detail: { vibe: next } }));
   };
 
   const isDiscoverActive = location.pathname === '/';
@@ -120,7 +149,8 @@ const Navbar = ({ totalBooks = 0 }) => {
       {/* 0. SITE-WIDE BROADCAST BANNER (CURATOR ANNOUNCEMENTS) */}
       {announcement?.active && !announcementDismissed && (
         <div
-          className={`w-full py-2 px-4 text-xs flex items-center justify-between relative transition-all duration-300 z-50 ${announcement.tone === 'burgundy'
+          data-tone={announcement.tone}
+          className={`site-announcement w-full py-2 px-4 text-xs flex items-center justify-between relative transition-all duration-300 z-50 ${announcement.tone === 'burgundy'
             ? 'bg-gradient-to-r from-[#570D25] via-[#8F1738] to-[#570D25] text-[#FAF6EE] border-b border-[#570D25]/50 shadow-xs'
             : announcement.tone === 'amber'
               ? 'bg-[#FAF5ED] text-[#302A27] border-b border-[#E8DED1] shadow-2xs'
@@ -133,6 +163,7 @@ const Navbar = ({ totalBooks = 0 }) => {
                 }`}
             />
 
+            {announcement.badge && <span className="site-announcement-badge">{announcement.badge}</span>}
             {/* Primary Announcement Message */}
             <span className="font-serif font-normal text-xs sm:text-[13px] tracking-wide truncate">
               {announcement.text}
@@ -186,49 +217,48 @@ const Navbar = ({ totalBooks = 0 }) => {
         </div>
       )}
 
-      <header className="sticky top-0 z-40 bg-[#F7F3EC]/95 backdrop-blur-md border-b border-[#E8DED1] transition-colors duration-150 w-full">
-        <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6">
-          <div className="flex items-center justify-between h-[68px] sm:h-[72px] gap-2 lg:gap-3">
+      <header className="site-nav sticky top-0 z-40 w-full transition-all duration-200 bg-[#FAF5EC]/80 backdrop-blur-xl border-b border-[#E5D7C2]/80 shadow-[0_8px_28px_rgba(48,34,28,0.06),inset_0_1px_0_rgba(255,253,249,0.8)]">
+        <div className="nav-frame w-full mx-auto">
+          <div className="flex items-center justify-between h-[68px] sm:h-[74px] gap-2 lg:gap-3">
 
             {/* 1. BRAND & NAVIGATION (LEFT CLUSTER) */}
-            <div className="flex items-center gap-2 lg:gap-3 flex-shrink-0">
-              <Link to="/" className="group flex items-center py-0.5 flex-shrink-0" title="PageTurner — Return to Sanctuary">
-                {/* Official Full PageTurner Logo Artwork & Typography */}
-                <img
-                  src="/images/pageturner-full-transparent.png"
-                  alt="PageTurner"
-                  className="h-[44px] sm:h-[48px] w-auto object-contain transition-transform duration-300 group-hover:scale-105 filter drop-shadow-[0_2px_8px_rgba(60,30,15,0.12)]"
-                />
+            <div className="flex items-center gap-2 lg:gap-3 xl:gap-4 flex-shrink-0">
+              <Link to="/" className="library-brand" aria-label="PageTurner home">
+                <span><PiBookOpenBold aria-hidden="true" /></span>
+                PageTurner
               </Link>
 
-              {/* NAVIGATION ROW */}
-              <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 flex-shrink-0" aria-label="Main Navigation">
-                {/* Discover with soft pill background */}
+              {/* WARM FROSTED GLASS NAVIGATION CAPSULE */}
+              <nav
+                className="hidden lg:flex items-center gap-0.5 xl:gap-1 flex-shrink-0 px-1.5 py-1 rounded-full bg-[#FFFDF9]/70 backdrop-blur-md border border-[#E5D7C2]/80 shadow-[inset_0_1px_0_rgba(255,253,249,0.9),0_2px_10px_rgba(48,34,28,0.04)]"
+                aria-label="Main Navigation"
+              >
+                {/* Discover with soft blush pill background matching editorial guide */}
                 <Link
                   to="/"
-                  className={`text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap transition-all duration-150 px-2.5 xl:px-3 py-1.5 rounded-full flex items-center gap-1.5 ${isDiscoverActive
-                    ? 'bg-[#EAE0D2] text-[#2C1E18] font-semibold border border-[#D5C4B0] shadow-sm'
-                    : 'text-[#5C4F46] hover:text-[#8D263B] hover:bg-[#8D263B]/5 font-medium'
+                  className={`anim-pill-bounce text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap transition-all duration-150 px-3 xl:px-3.5 py-1.5 rounded-full flex items-center gap-1.5 ${isDiscoverActive
+                    ? 'bg-[#F8E4DE] text-[#8F1738] font-semibold border border-[#8F1738]/15 shadow-2xs'
+                    : 'text-[#5C4F46] hover:text-[#8F1738] hover:bg-[#F8E4DE]/50 font-medium'
                     }`}
                 >
-                  <PiHouseBold className="text-xs text-[#8D263B] flex-shrink-0" />
+                  <PiHouseBold className="text-xs text-[#8F1738] flex-shrink-0" />
                   <span>Discover</span>
                 </Link>
 
-                {/* My Shelf with real live crimson pill count indicator */}
+                {/* My Shelf with crimson pill count indicator */}
                 <button
                   type="button"
                   onClick={() => setIsDrawerOpen(true)}
-                  className="text-[12.5px] xl:text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8D263B] transition-colors flex items-center gap-1.5 cursor-pointer py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 group/shelf"
+                  className="text-[12.5px] xl:text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8F1738] transition-colors flex items-center gap-1.5 cursor-pointer py-1.5 px-2.5 rounded-full hover:bg-[#F8E4DE]/50 group/shelf"
                   title="Open My Personal Reading Shelf"
                 >
                   <span>My Shelf</span>
                   <span
-                    className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono font-bold flex items-center justify-center shadow-xs transition-colors ${
-                      bookmarkCount > 0
-                        ? 'bg-[#7D1D2D] text-white'
-                        : 'bg-[#EAE0D2] text-[#6E5F53]'
-                    }`}
+                    key={bookmarkCount}
+                    className={`anim-counter-pop min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-mono font-bold flex items-center justify-center shadow-2xs transition-colors ${bookmarkCount > 0
+                      ? 'bg-[#8F1738] text-white'
+                      : 'bg-[#EAE0D2] text-[#6E5F53]'
+                      }`}
                   >
                     {bookmarkCount}
                   </span>
@@ -238,43 +268,45 @@ const Navbar = ({ totalBooks = 0 }) => {
                 <button
                   type="button"
                   onClick={() => setShowAtmosphereDrawer(true)}
-                  className="text-[12.5px] xl:text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8D263B] transition-colors py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 cursor-pointer"
+                  className="anim-ink-underline text-[12.5px] xl:text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8F1738] transition-colors py-1.5 px-2.5 rounded-full hover:bg-[#F8E4DE]/50 cursor-pointer"
                   title="Explore 6 Curated Atmospheric Anthologies"
                 >
                   Collections
                 </button>
 
-                {/* Bookplates */}
-                <button
-                  type="button"
-                  onClick={() => setShowBookplate(true)}
-                  className="hidden 2xl:inline-flex text-[13px] font-sans font-medium whitespace-nowrap text-[#5C4F46] hover:text-[#8D263B] transition-colors py-1.5 px-2.5 rounded-full hover:bg-[#8D263B]/5 cursor-pointer"
-                  title="Create Custom Vintage Ex-Libris Bookplates"
+                {/* Book DNA & Reading Roulette */}
+                <Link
+                  to="/book-dna"
+                  className={`anim-ink-underline hidden xl:inline-flex items-center gap-1.5 text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap transition-colors py-1.5 px-2.5 rounded-full ${location.pathname === '/book-dna'
+                    ? 'text-[#8F1738] font-semibold bg-[#F8E4DE]'
+                    : 'font-medium text-[#5C4F46] hover:text-[#8F1738] hover:bg-[#F8E4DE]/50'
+                    }`}
+                  title="Explore Your Book DNA & Spin Reading Roulette"
                 >
-                  Bookplates
-                </button>
+                  <PiCompassBold className="text-xs text-[#8F1738]" />
+                  <span>Book DNA</span>
+                </Link>
 
                 {/* Community (The Readers' Salon) */}
                 <Link
                   to="/community"
-                  state={{ fromNavbar: true, triggerTimestamp: Date.now() }}
                   className={`text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap py-1.5 px-2.5 rounded-full flex items-center gap-1.5 transition-colors ${location.pathname === '/community'
-                    ? 'text-[#8D263B] font-semibold bg-[#8D263B]/5'
-                    : 'text-[#5C4F46] hover:text-[#8D263B] hover:bg-[#8D263B]/5 font-medium'
+                    ? 'text-[#8F1738] font-semibold bg-[#F8E4DE]'
+                    : 'text-[#5C4F46] hover:text-[#8F1738] hover:bg-[#F8E4DE]/50 font-medium'
                     }`}
                 >
-                  <PiColumnsBold className="text-xs text-[#8D263B] flex-shrink-0" />
-                  <span>The Salon</span>
+                  <PiColumnsBold className="text-xs text-[#8F1738] flex-shrink-0" />
+                  <span>Community</span>
                 </Link>
 
                 <Link
                   to="/pricing"
-                  className={`anim-spring-press anim-ink-underline text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap py-1.5 px-2.5 xl:px-3 rounded-full flex items-center gap-1 transition-all ${location.pathname === '/pricing'
-                    ? 'anim-wax-halo text-[#8F1738] font-semibold bg-[#F8E2DF] border border-[#8F1738]/20 shadow-2xs'
-                    : 'text-[#8F1738] hover:bg-[#F8E2DF]/70 font-semibold'
+                  className={`anim-spring-press text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap py-1.5 px-3 rounded-full flex items-center gap-1 transition-all ${location.pathname === '/pricing'
+                    ? 'bg-[#8F1738] text-[#FAF5EC] font-semibold shadow-xs'
+                    : 'bg-[#F8E4DE] text-[#8F1738] hover:bg-[#F2D4CC] font-semibold'
                     }`}
                 >
-                  <span>✦ Patron</span>
+                  <span>Membership</span>
                 </Link>
 
                 {/* Admin Curator Desk Link */}
@@ -282,147 +314,177 @@ const Navbar = ({ totalBooks = 0 }) => {
                   <Link
                     to="/admin"
                     className={`text-[12.5px] xl:text-[13px] font-sans whitespace-nowrap transition-colors flex items-center gap-1.5 py-1.5 px-2.5 rounded-full ${location.pathname === '/admin'
-                      ? 'text-[#8D263B] font-semibold bg-[#8D263B]/5'
-                      : 'text-[#9E7A3E] hover:text-[#8D263B] hover:bg-[#8D263B]/5 font-medium'
+                      ? 'text-[#8F1738] font-semibold bg-[#F8E4DE]'
+                      : 'text-[#6E5F53] hover:text-[#8F1738] hover:bg-[#F8E4DE]/50 font-medium'
                       }`}
+                    data-admin-shortcut="true"
                     title="Curator Studio & Admin Desk"
                   >
-                    <PiCrownBold className="text-xs text-[#C6A16B] flex-shrink-0" />
-                    <span className="hidden xl:inline">Curator</span>
+                    <PiCrownBold className="text-xs text-[#D2AD76] flex-shrink-0" />
+                    <span className="hidden 2xl:inline">Curator Desk</span>
+                    <span className="hidden xl:inline 2xl:hidden">Curator</span>
                   </Link>
                 )}
               </nav>
             </div>
 
-            {/* 2. RIGHT TOOLBAR: SEARCH, VIBES, + ADD BOOK, PROFILE */}
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-
-              {/* Desktop Omnisearch Capsule */}
-              <div className="hidden md:flex items-center">
-                <button
-                  type="button"
-                  onClick={() => setShowCommandK(true)}
-                  title="Omnisearch (⌘K)"
-                  className="h-9 w-[140px] xl:w-[165px] 2xl:w-[180px] rounded-full border border-[#DFCBB5] bg-[#FFFDF9] hover:border-[#C6A16B] hover:bg-[#FAF6EE] px-3 flex items-center justify-between text-left transition-all duration-200 cursor-pointer shadow-xs group"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <PiMagnifyingGlassBold className="text-[#81766D] group-hover:text-[#8D263B] text-[13px] flex-shrink-0 transition-colors" />
-                    <span className="text-[12px] text-[#81766D] group-hover:text-[#302A27] font-sans font-normal truncate transition-colors">
-                      Search books...
-                    </span>
-                  </div>
-                  <kbd className="px-1.5 py-0.5 rounded-full bg-[#EFE8DC] border border-[#DFCBB5] text-[10px] font-mono text-[#7A6C60] font-semibold flex-shrink-0 ml-1">
-                    ⌘K
-                  </kbd>
+            <div className="nav-tools">
+              <button type="button" className="nav-tool nav-search" onClick={() => setShowCommandK(true)}
+                title={`Search catalog (${searchShortcut})`} aria-label="Search catalog" aria-keyshortcuts="Meta+K Control+K">
+                <PiMagnifyingGlassBold aria-hidden="true" />
+                <span>Search library</span>
+                <kbd aria-hidden="true">{searchShortcut}</kbd>
+              </button>
+              <div className="nav-preferences" role="group" aria-label="Reading preferences">
+                {user && <button type="button" className="nav-tool nav-sound" data-playing={ambientSound !== 'off'}
+                  onClick={handleCycleAmbient} title={ambientSound === 'off' ? 'Cycle soundscape (off)' : `Cycle soundscape (${sound.label})`}
+                  aria-label={`Cycle soundscape, current: ${ambientSound === 'off' ? 'off' : sound.label}`}>
+                  <SoundIcon aria-hidden="true" />
+                  <span>{sound.label}</span>
+                  {ambientSound !== 'off' && <i aria-hidden="true" />}
+                </button>}
+                <button type="button" className="nav-tool nav-theme" onClick={cycleTheme}
+                  title={`Reading theme: ${theme}`} aria-label={`Switch reading theme (current: ${theme})`}>
+                  <ThemeIcon aria-hidden="true" />
                 </button>
               </div>
-
-              {/* Optional Search icon on small screens where search input is hidden */}
-              <button
-                type="button"
-                onClick={() => setShowCommandK(true)}
-                title="Omnisearch (⌘K)"
-                className="md:hidden h-9 w-9 rounded-full border border-[#DFCBB5] bg-[#FFFDF9] hover:bg-[#FAF6EE] flex items-center justify-center text-[#5C4F46] hover:text-[#8D263B] transition-colors cursor-pointer shadow-xs"
-                aria-label="Search catalog"
-              >
-                <PiMagnifyingGlassBold className="text-sm" />
-              </button>
-
-              {/* Atmospheric Soundscape: Vibes Button */}
-              {user && (
-                <button
-                  type="button"
-                  onClick={handleCycleAmbient}
-                  title={`Atmospheric Soundscape: ${ambientSound === 'off' ? 'Off (Click to play)' : ambientSound.charAt(0).toUpperCase() + ambientSound.slice(1)}`}
-                  className={`hidden sm:flex items-center gap-1.5 h-9 px-2.5 xl:px-3 rounded-full border transition-all duration-200 cursor-pointer shadow-xs flex-shrink-0 text-[12px] font-sans font-medium whitespace-nowrap ${ambientSound !== 'off'
-                    ? 'border-[#8D263B] bg-[#8D263B]/10 text-[#8D263B]'
-                    : 'border-[#DFCBB5] bg-[#FFFDF9] hover:bg-[#FAF6EE] hover:border-[#C6A16B] text-[#5C4F46] hover:text-[#2C1E18]'
-                    }`}
-                >
-                  {ambientSound === 'rain' ? (
-                    <>
-                      <PiCloudRainBold className="text-sm text-[#8D263B]" />
-                      <span className="capitalize">Rain</span>
-                      <span className="flex items-end gap-[2px] ml-0.5 h-3" aria-hidden="true">
-                        <span className="w-[2px] h-2 bg-[#8D263B] rounded-full animate-[pulse_0.8s_ease-in-out_infinite]" />
-                        <span className="w-[2px] h-3 bg-[#8D263B] rounded-full animate-[pulse_0.6s_ease-in-out_infinite_0.15s]" />
-                        <span className="w-[2px] h-1.5 bg-[#8D263B] rounded-full animate-[pulse_1s_ease-in-out_infinite_0.3s]" />
-                      </span>
-                    </>
-                  ) : ambientSound === 'fireplace' ? (
-                    <>
-                      <PiFlameBold className="text-sm text-[#8D263B]" />
-                      <span className="capitalize">Hearth</span>
-                      <span className="flex items-end gap-[2px] ml-0.5 h-3" aria-hidden="true">
-                        <span className="w-[2px] h-2 bg-[#8D263B] rounded-full animate-[pulse_0.8s_ease-in-out_infinite]" />
-                        <span className="w-[2px] h-3 bg-[#8D263B] rounded-full animate-[pulse_0.6s_ease-in-out_infinite_0.15s]" />
-                        <span className="w-[2px] h-1.5 bg-[#8D263B] rounded-full animate-[pulse_1s_ease-in-out_infinite_0.3s]" />
-                      </span>
-                    </>
-                  ) : ambientSound === 'clock' ? (
-                    <>
-                      <PiClockBold className="text-sm text-[#8D263B]" />
-                      <span className="capitalize">Clock</span>
-                      <span className="flex items-end gap-[2px] ml-0.5 h-3" aria-hidden="true">
-                        <span className="w-[2px] h-2 bg-[#8D263B] rounded-full animate-[pulse_0.8s_ease-in-out_infinite]" />
-                        <span className="w-[2px] h-3 bg-[#8D263B] rounded-full animate-[pulse_0.6s_ease-in-out_infinite_0.15s]" />
-                        <span className="w-[2px] h-1.5 bg-[#8D263B] rounded-full animate-[pulse_1s_ease-in-out_infinite_0.3s]" />
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <PiSpeakerHighBold className="text-sm text-[#7A6C60] group-hover:text-[#2C1E18]" />
-                      <span className="hidden 2xl:inline">Vibes</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              {/* + Add Book Primary CTA */}
-              {user && (
-                <Link
-                  to="/books/create"
-                  className="h-9 px-3 xl:px-3.5 rounded-full bg-[#8D263B] hover:bg-[#731D2E] active:scale-[0.98] text-[#FFFDF9] text-[12px] xl:text-[13px] font-sans font-semibold flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap shadow-xs hover:shadow-sm transition-all duration-200 group/addbtn"
-                >
-                  <PiPlusBold className="text-xs transition-transform duration-300 group-hover/addbtn:rotate-90" />
-                  <span className="tracking-wide">Add<span className="hidden xl:inline"> Book</span></span>
-                </Link>
-              )}
-
-              {/* User Profile with Avatar, Name & Down Caret */}
+              {user && <Link to="/books/create" className="nav-tool nav-add site-nav-add-book" aria-label="Add book" title="Add book">
+                <PiPlusBold aria-hidden="true" /><span>Add book</span>
+              </Link>}
               {user ? (
-                <div className="flex items-center gap-1 pl-1 border-l border-[#DFCBB5]">
+                <div
+                  className="nav-account"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && accountMenuOpen) {
+                      setAccountMenuOpen(false);
+                      accountButton.current?.focus();
+                    }
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <button
                     type="button"
-                    onClick={() => setShowPassport(true)}
-                    title="View Reader Passport & Profile"
-                    className="h-9 px-2 rounded-full hover:bg-[#8D263B]/5 transition-colors group cursor-pointer flex items-center gap-2 text-left"
+                    onClick={() => setAccountMenuOpen((p) => !p)}
+                    ref={accountButton}
+                    aria-label={`Account for ${user.username}`}
+                    aria-expanded={accountMenuOpen}
+                    aria-controls={accountMenuOpen ? accountPanelId : undefined}
+                    className="nav-tool nav-account-trigger"
                   >
-                    {user.avatar ? (
-                      <img
-                        src={user.avatar}
-                        alt={user.username}
-                        className="w-7 h-7 rounded-full object-cover ring-1 ring-[#C59B63]/60 shadow-xs group-hover:scale-105 transition-transform"
-                      />
-                    ) : (
-                      <div className="w-7 h-7 rounded-full bg-[#F0E9DE] text-[#67202F] font-sans font-semibold text-xs flex items-center justify-center flex-shrink-0 border border-[#DFCBB5]">
-                        {user.username ? user.username.charAt(0).toUpperCase() : 'N'}
-                      </div>
-                    )}
+                    <div className="nav-avatar">
+                      <svg className="nav-avatar-ring" viewBox="0 0 36 36" aria-hidden="true">
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          fill="none"
+                          stroke="var(--library-line)"
+                          strokeWidth="2.5"
+                        />
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          fill="none"
+                          stroke="#39876e"
+                          strokeWidth="2.5"
+                          strokeDasharray={ringCircumference}
+                          strokeDashoffset={ringOffset}
+                          strokeLinecap="round"
+                          className="transition-all duration-500"
+                        />
+                      </svg>
+                      {user.avatar ? (
+                        <img
+                          src={user.avatar}
+                          alt=""
+                          className="nav-avatar-photo"
+                        />
+                      ) : (
+                        <div className="nav-avatar-initial" aria-hidden="true">
+                          {user.username ? user.username.charAt(0).toUpperCase() : 'N'}
+                        </div>
+                      )}
+                    </div>
 
-                    <span className="hidden sm:inline text-[12px] lg:text-[13px] font-sans font-medium text-[#2C1E18] truncate max-w-[95px] group-hover:text-[#8D263B] transition-colors">
+                    <span className="nav-account-name">
                       {user.username}
                     </span>
-                    <PiCaretDownBold className="text-[10px] text-[#81766D] group-hover:text-[#2C1E18] transition-colors" />
+                    <PiCaretDownBold className="nav-account-chevron" aria-hidden="true" />
                   </button>
 
-                  <button
-                    onClick={logout}
-                    title="Sign out"
-                    className="w-8 h-8 rounded-full text-[#81766D] hover:text-[#8D263B] hover:bg-[#8D263B]/5 flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    <PiSignOutBold className="text-xs" />
-                  </button>
+                  {accountMenuOpen && (
+                    <div className="nav-account-panel" id={accountPanelId}>
+                      <div className="nav-account-summary">
+                        <p className="nav-account-heading">
+                          {user.username}
+                        </p>
+                        <p className="nav-account-goal">
+                          Reading goal · {finishedCount} of {readingGoal} books
+                        </p>
+                        <progress value={Math.min(finishedCount, readingGoal)} max={readingGoal} aria-label="Reading goal progress" />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setShowPassport(true);
+                        }}
+                        className="nav-account-action"
+                      >
+                        <PiIdentificationCardBold aria-hidden="true" />
+                        <span>Reader Passport</span>
+                      </button>
+
+                      <Link
+                        to="/lists"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="nav-account-action"
+                      >
+                        <PiBooksBold aria-hidden="true" />
+                        <span>My Reading Lists</span>
+                      </Link>
+
+                      <Link to="/reading-desk" onClick={() => setAccountMenuOpen(false)} className="nav-account-action">
+                        <PiBookOpenBold aria-hidden="true" /> Reading Desk
+                      </Link>
+
+                      <Link
+                        to="/wrapped"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="nav-account-action"
+                      >
+                        <PiSparkleBold aria-hidden="true" />
+                        <span>Reading Wrapped</span>
+                      </Link>
+
+                      {isAdmin && (
+                        <Link
+                          to="/admin"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="nav-account-action"
+                        >
+                          <PiCrownBold aria-hidden="true" />
+                          <span>Curator Desk</span>
+                        </Link>
+                      )}
+
+                      <div className="nav-account-divider" />
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          logout();
+                        }}
+                        className="nav-account-action nav-sign-out"
+                      >
+                        <PiSignOutBold aria-hidden="true" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="hidden sm:flex items-center gap-2 pl-1.5 border-l border-[#E8DED1]">
@@ -446,7 +508,9 @@ const Navbar = ({ totalBooks = 0 }) => {
               <button
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
                 aria-label="Toggle navigation menu"
-                className="lg:hidden p-1.5 rounded-lg text-[#302A27] hover:bg-[#8D263B]/5 transition-colors cursor-pointer"
+                aria-expanded={mobileMenuOpen}
+                aria-controls={mobileMenuOpen ? 'mobile-menu' : undefined}
+                className="site-nav-toggle lg:hidden p-1.5 rounded-lg text-[#302A27] hover:bg-[#8D263B]/5 transition-colors cursor-pointer"
               >
                 {mobileMenuOpen ? <PiXBold className="text-lg" /> : <PiListBold className="text-lg" />}
               </button>
@@ -456,7 +520,7 @@ const Navbar = ({ totalBooks = 0 }) => {
 
         {/* MOBILE & TABLET SLIDE-DOWN DRAWER */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-[#E8DED1] bg-[#F7F3EC] px-5 py-4 transition-all animate-fade-in">
+          <div id="mobile-menu" className="site-nav-mobile lg:hidden border-t border-[#E8DED1] bg-[#F7F3EC] px-5 py-4 transition-all animate-fade-in">
             <nav className="flex flex-col gap-1.5">
               <Link
                 to="/"
@@ -504,17 +568,27 @@ const Navbar = ({ totalBooks = 0 }) => {
                 <span>Collections &amp; Atmospheres</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setShowBookplate(true);
-                }}
-                className="px-4 py-2.5 rounded-full text-xs font-medium text-[#302A27] hover:bg-[#8D263B]/5 text-left flex items-center gap-2.5 cursor-pointer transition-colors"
+              <Link to="/pricing" onClick={() => setMobileMenuOpen(false)}
+                aria-current={location.pathname === '/pricing' ? 'page' : undefined}
+                className="site-mobile-link">
+                <PiCrownBold aria-hidden="true" /> Membership
+              </Link>
+              {user && <Link to="/books/create" onClick={() => setMobileMenuOpen(false)}
+                className="site-mobile-link sm:hidden">
+                <PiPlusBold aria-hidden="true" /> Add a book
+              </Link>}
+
+              <Link
+                to="/book-dna"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-4 py-2.5 rounded-full text-xs font-medium flex items-center gap-2.5 transition-colors ${location.pathname === '/book-dna'
+                  ? 'bg-[#F8E4DE] text-[#8F1738] font-semibold'
+                  : 'text-[#302A27] hover:bg-[#8D263B]/5'
+                  }`}
               >
-                <PiTagBold className="text-base text-[#81766D]" />
-                <span>Bookplates</span>
-              </button>
+                <PiCompassBold className="text-base text-[#8F1738]" />
+                <span>Book DNA &amp; Roulette</span>
+              </Link>
 
               <button
                 type="button"
@@ -618,26 +692,19 @@ const Navbar = ({ totalBooks = 0 }) => {
         )}
 
         {/* Editorial Reading Journey Progress Bar (Scroll-driven animation with CSS + reactive fallback) */}
-        <div
-          className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#E8DED1]/40 overflow-hidden pointer-events-none"
-          aria-hidden="true"
-        >
-          <div
-            className="scroll-progress-bar h-full bg-gradient-to-r from-[#8D263B] via-[#C6A16B] to-[#7D1D2D] origin-left shadow-[0_0_8px_rgba(198,161,107,0.4)] transition-[transform] duration-75"
-            style={{ transform: `scaleX(${scrollProgress})` }}
-          />
-        </div>
+        <ScrollProgress />
       </header>
 
       {/* Command-K Omnisearch Palette Modal */}
       <CommandKModal
         isOpen={showCommandK}
-        onClose={() => setShowCommandK(false)}
+        onClose={closeCommandK}
         onOpenBookplate={() => setShowBookplate(true)}
+        onOpenSurprise={() => setShowSurprise(true)}
       />
 
-      {/* Custom Vintage Ex Libris Bookplate Generator Modal */}
-      <BookplateModal isOpen={showBookplate} onClose={() => setShowBookplate(false)} />
+      {showBookplate && <BookplateModal isOpen onClose={() => setShowBookplate(false)} />}
+      {showSurprise && <BlindDateModal isOpen onClose={() => setShowSurprise(false)} />}
 
       {/* Official Reader Passport & Welcome Package Modal */}
       <ReaderPassportModal isOpen={showPassport} onClose={() => setShowPassport(false)} user={user} />

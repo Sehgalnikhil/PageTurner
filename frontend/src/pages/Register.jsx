@@ -1,9 +1,10 @@
-import React, { useState, useContext } from 'react';
+import { useState, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useSnackbar } from 'notistack';
 import { AuthContext } from '../context/AuthContext';
 import { authService } from '../services/api';
 import Navbar from '../components/Navbar';
+import BookCoverStack from '../components/home/BookCoverStack';
 import Footer from '../components/layout/Footer';
 import {
   PiUserBold,
@@ -11,9 +12,6 @@ import {
   PiLockKeyBold,
   PiEyeBold,
   PiEyeSlashBold,
-  PiBookOpenBold,
-  PiUsersBold,
-  PiFeatherBold,
   PiArrowRightBold,
   PiSparkleBold,
 } from 'react-icons/pi';
@@ -90,147 +88,20 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F2E9] text-[#302722] selection:bg-[#92283F]/15 relative overflow-x-hidden">
+    <div className="library-route min-h-screen flex flex-col bg-[#F7F2E9] text-[#302722] selection:bg-[#92283F]/15 relative overflow-x-hidden">
       {/* 1. Global Navigation Bar */}
       <Navbar />
 
       {/* 2. Main Signup Composition with Enhanced Proportions */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex items-center justify-center relative animate-fade-in">
-        <div className="w-full flex flex-col lg:flex-row items-center justify-between gap-8 lg:gap-10 xl:gap-12">
-          
-          {/* ============================================================
-              1. LEFT: Ultra-High-Resolution Window Desk Still-Life
-              ============================================================ */}
-          <div className="hidden lg:block w-[320px] xl:w-[360px] 2xl:w-[390px] flex-shrink-0 self-stretch rounded-[24px] overflow-hidden shadow-[0_15px_35px_rgba(48,39,34,0.08)] border border-[#E9DED0] bg-[#F0E9DE] relative group select-none gpu-accelerated">
-            <img
-              src="/images/signup-desk-scene-hd.jpg"
-              alt="Cozy reading nook with candle, tea, stacked books, and open journal"
-              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
-              loading="eager"
-              decoding="async"
-            />
-            {/* Subtle atmospheric vignette */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" />
+      <main className="library-auth-page flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex items-center justify-center relative animate-fade-in">
+        <div className="library-auth-layout">
+          <div className="library-auth-photo">
+            <BookCoverStack books={['emma', 'babel', 'little-women']} />
           </div>
-
-          {/* ============================================================
-              2. MIDDLE: Editorial Value Propositions & Pinned Quote Note
-              ============================================================ */}
-          <div className="flex-1 max-w-xl lg:max-w-lg xl:max-w-xl flex flex-col justify-center">
-            
-            {/* Top Tag */}
-            <div className="flex items-center gap-1.5 text-xs font-sans font-semibold uppercase tracking-[0.2em] text-[#92283F] mb-2.5">
-              <span className="text-[10px]">✦</span>
-              <span>Join PageTurner</span>
-            </div>
-
-            {/* Editorial Heading with Prominent Serif Hierarchy */}
-            <h1 className="font-serif text-3xl sm:text-4xl lg:text-[44px] xl:text-[50px] font-normal text-[#302722] leading-[1.14] tracking-tight">
-              A quieter corner for your{' '}
-              <span className="italic text-[#92283F] font-normal">reading</span>{' '}
-              life.
-            </h1>
-
-            {/* Subtitle Description */}
-            <p className="text-[13.5px] sm:text-sm text-[#84766B] leading-relaxed max-w-lg mt-3.5 font-normal">
-              Curate your shelf, collect timeless{' '}
-              <strong className="font-semibold text-[#302722]">stories</strong>, and record your
-              reflections in a{' '}
-              <strong className="font-semibold text-[#302722]">community</strong> that truly loves
-              books.
-            </p>
-
-            {/* Three Feature Badges with Generous Circular Peach Icon Treatments */}
-            <div className="mt-7 sm:mt-8 space-y-4 sm:space-y-5">
-              
-              {/* Feature 1 */}
-              <div className="flex items-start gap-4 group cursor-pointer">
-                <div className="w-[42px] h-[42px] rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[-4deg] shadow-2xs">
-                  <PiBookOpenBold className="text-lg" />
-                </div>
-                <div>
-                  <h4 className="text-[13.5px] sm:text-sm font-semibold text-[#302722] leading-snug group-hover:text-[#92283F] transition-colors">
-                    Build your personal shelf
-                  </h4>
-                  <p className="text-xs text-[#84766B] mt-0.5 leading-normal">
-                    Track, organise and cherish your reads.
-                  </p>
-                </div>
-              </div>
-
-              {/* Feature 2 */}
-              <div className="flex items-start gap-4 group cursor-pointer">
-                <div className="w-[42px] h-[42px] rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[4deg] shadow-2xs">
-                  <PiUsersBold className="text-lg" />
-                </div>
-                <div>
-                  <h4 className="text-[13.5px] sm:text-sm font-semibold text-[#302722] leading-snug group-hover:text-[#92283F] transition-colors">
-                    Join a community
-                  </h4>
-                  <p className="text-xs text-[#84766B] mt-0.5 leading-normal">
-                    Discover readers with similar tastes.
-                  </p>
-                </div>
-              </div>
-
-              {/* Feature 3 */}
-              <div className="flex items-start gap-4 group cursor-pointer">
-                <div className="w-[42px] h-[42px] rounded-full bg-[#F7ECE9] text-[#92283F] flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-115 group-hover:rotate-[-6deg] shadow-2xs">
-                  <PiFeatherBold className="text-lg" />
-                </div>
-                <div>
-                  <h4 className="text-[13.5px] sm:text-sm font-semibold text-[#302722] leading-snug group-hover:text-[#92283F] transition-colors">
-                    Capture your thoughts
-                  </h4>
-                  <p className="text-xs text-[#84766B] mt-0.5 leading-normal">
-                    Save highlights, notes and reflections.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Pinned Parchment Quote Note from Reference */}
-            <div className="mt-7 sm:mt-8 pt-2 select-none">
-              <img
-                src="/images/signup-pinned-note.png"
-                alt="A reader lives a thousand lives before he dies - George R.R. Martin"
-                className="w-48 sm:w-52 drop-shadow-sm rotate-[-1deg] transition-transform hover:rotate-0 cute-sticker cursor-pointer"
-              />
-            </div>
-          </div>
-
-          {/* ============================================================
-              3. RIGHT: Layered Paper "Reader Passport" Card
-              ============================================================ */}
-          <div className="w-full sm:w-[430px] lg:w-[430px] xl:w-[460px] flex-shrink-0 relative animate-card-entrance gpu-accelerated">
-            
-            {/* Pinned Transparent Kraft Luggage Tag (Hangs cleanly over corner with gentle ambient float) */}
-            <div className="absolute -top-5 -right-3 sm:-right-4 z-20 pointer-events-none drop-shadow-md select-none animate-tag-sway">
-              <img
-                src="/images/signup-kraft-tag-transparent.png"
-                alt="New Reader Passport awaits"
-                className="w-20 sm:w-[88px] h-auto transform rotate-[3deg]"
-              />
-            </div>
-
-            {/* Layered stationery paper borders underneath for tactile depth */}
-            <div className="absolute -inset-1.5 bg-[#F3ECE0] rounded-[24px] -rotate-[0.6deg] border border-[#E9DED0]/70 pointer-events-none z-0 shadow-xs" />
-            <div className="absolute -inset-1 bg-[#FAF5EC] rounded-[22px] rotate-[0.4deg] border border-[#E9DED0]/90 pointer-events-none z-0" />
-
-            {/* Main Interactive Form Card */}
-            <div className="relative z-10 bg-[#FFFCF7] rounded-[24px] border border-[#E9DED0] p-7 sm:p-8 shadow-[0_20px_50px_rgba(48,39,34,0.07)]">
-              
-              {/* Card Header with Delicate Star Emblem */}
-              <div className="text-center mb-6">
-                <div className="flex items-center justify-center gap-1.5 text-[#92283F] mb-2">
-                  <span className="text-xs text-[#C6A16B] animate-starburst">✦</span>
-                  <PiBookOpenBold className="text-2xl animate-cute-bounce" />
-                  <span className="text-xs text-[#C6A16B] animate-starburst">✦</span>
-                </div>
-
-                <h2 className="font-serif text-2xl sm:text-[27px] font-normal text-[#302722] tracking-tight leading-tight">
-                  Create Your Reader Passport
-                </h2>
+          <div className="library-auth-form">
+            <div>
+              <div className="mb-6">
+                <h1>Create an account</h1>
                 <p className="text-xs sm:text-[12.5px] text-[#84766B] mt-1.5 leading-normal">
                   Step into a world of stories, ideas and kindred readers.
                 </p>

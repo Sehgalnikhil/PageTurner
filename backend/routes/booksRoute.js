@@ -144,16 +144,17 @@ router.post('/', protect, upload.single('image'), async (request, response, next
 router.get('/', async (request, response, next) => {
   try {
     const page = Math.max(1, Number(request.query.page) || 1);
-    const limit = Math.max(1, Number(request.query.limit) || 8);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(request.query.limit, 10) || 8));
     const skip = (page - 1) * limit;
 
     let query = {};
 
-    if (request.query.search) {
+    if (typeof request.query.search === 'string' && request.query.search.trim()) {
+      const search = request.query.search.trim().slice(0, 160).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { title: { $regex: request.query.search, $options: 'i' } },
-        { author: { $regex: request.query.search, $options: 'i' } },
-        { isbn: { $regex: request.query.search, $options: 'i' } },
+        { title: { $regex: search, $options: 'i' } },
+        { author: { $regex: search, $options: 'i' } },
+        { isbn: { $regex: search, $options: 'i' } },
       ];
     }
 
@@ -185,17 +186,19 @@ router.get('/', async (request, response, next) => {
       }
     }
 
-    const count = await Book.countDocuments(query);
-    const books = await Book.find(query)
-      .populate('createdBy', 'username email role')
-      .populate('reviews.userId', 'username email')
-      .skip(skip)
-      .limit(limit)
-      .sort(sortOptions)
-      .lean();
+    const [count, categories] = await Promise.all([Book.countDocuments(query), Book.distinct('category')]);
+    const discovery = request.query.view === 'discovery';
+    const result = Book.find(query).skip(skip).limit(limit).sort({ ...sortOptions, _id: 1 });
+    if (discovery) {
+      result.select('title author publishYear image category description isbn pageCount averageRating ebookFormat ebookUrl');
+    } else {
+      result.populate('createdBy', 'username email role').populate('reviews.userId', 'username email');
+    }
+    const books = await result.lean();
 
     return response.status(200).json({
       count,
+      categories: categories.filter(Boolean).sort((a, b) => a.localeCompare(b)),
       totalPages: Math.ceil(count / limit) || 1,
       currentPage: page,
       limit,

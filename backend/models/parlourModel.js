@@ -11,6 +11,7 @@ const pastBookSchema = new mongoose.Schema(
 
 const parlourSchema = new mongoose.Schema(
   {
+    archivedAt: { type: Date, default: null },
     slug: {
       type: String,
       required: true,
@@ -87,6 +88,12 @@ const parlourSchema = new mongoose.Schema(
     meetingTime: {
       type: String,
       default: 'Weekly Gatherings at Dusk',
+    },
+    readingCircle: {
+      book: { type: mongoose.Schema.Types.ObjectId, ref: 'Book' },
+      chaptersPerWeek: Number,
+      capacity: Number,
+      nextMeeting: Date,
     },
     readingSchedule: [
       {
