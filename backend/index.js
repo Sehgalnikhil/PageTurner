@@ -104,33 +104,41 @@ app.use('/api', razorpayRoute);
 app.use(notFound);
 app.use(errorHandler);
 
-// Database connection & Server initialization
-mongoose
-  .connect(mongoDBURL)
-  .then(async () => {
+// Start HTTP server immediately on 0.0.0.0:PORT so Render/Docker port checks pass
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 PageTurner server listening on port: ${PORT}`);
+});
+
+// Connect to MongoDB with retry so transient network/startup delays never exit early
+const connectDatabase = async () => {
+  try {
+    await mongoose.connect(mongoDBURL, { serverSelectionTimeoutMS: 10000 });
     console.log('✅ Connected to MongoDB database');
     await seedDemoUsers();
     await seedComprehensiveBooks();
     await seedCommunityData();
-    const server = app.listen(PORT, () => {
-      console.log(`🚀 PageTurner server listening on port: ${PORT}`);
-    });
+  } catch (error) {
+    console.error('❌ MongoDB Connection Error:', error.message);
+    if (!process.env.MONGODB_URI) {
+      console.warn('⚠️  MONGODB_URI env var is not set; defaulting to 127.0.0.1:27017');
+    }
+    setTimeout(connectDatabase, 10000);
+  }
+};
 
-    // Graceful Process Termination
-    const gracefulShutdown = () => {
-      console.log('\n🛑 Closing server gracefully...');
-      server.close(async () => {
-        await mongoose.connection.close(false);
-        console.log('MongoDB connection closed.');
-        process.exit(0);
-      });
-    };
+connectDatabase();
 
-    process.on('SIGTERM', gracefulShutdown);
-    process.on('SIGINT', gracefulShutdown);
-  })
-  .catch((error) => {
-    console.error('❌ MongoDB Connection Error:', error);
+// Graceful Process Termination
+const gracefulShutdown = () => {
+  console.log('\n🛑 Closing server gracefully...');
+  server.close(async () => {
+    await mongoose.connection.close(false);
+    console.log('MongoDB connection closed.');
+    process.exit(0);
   });
+};
+
+process.on('SIGTERM', gracefulShutdown);
+process.on('SIGINT', gracefulShutdown);
 
 export default app;
