@@ -13,6 +13,9 @@ import communityRoute from './routes/communityRoute.js';
 import readerRoute from './routes/readerRoute.js';
 import billingRoute from './routes/billingRoute.js';
 import razorpayRoute from './routes/razorpayRoute.js';
+import liveRoomRoute from './routes/liveRoomRoute.js';
+import readingWorkbenchRoute from './routes/readingWorkbenchRoute.js';
+import studioRoute from './routes/studioRoute.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 import { fastCacheMiddleware } from './middleware/fastCache.js';
 import { seedDemoUsers } from './utils/seedDemoUsers.js';
@@ -99,6 +102,9 @@ app.use('/community', communityRoute);
 app.use('/reader', readerRoute);
 app.use('/billing', billingRoute);
 app.use('/api', razorpayRoute);
+app.use('/live-rooms', liveRoomRoute);
+app.use('/reading-workbench', readingWorkbenchRoute);
+app.use('/studio', studioRoute);
 
 // Centralized error handling
 app.use(notFound);
