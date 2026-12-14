@@ -1141,34 +1141,71 @@ export const sendWelcomeEmail = async (toEmail, username, options = {}) => {
       : '"PageTurner Sanctuary" <curator@pageeturner.netlify.app>';
 
     const frontendUrl = resolveFrontendUrl(options.frontendUrl);
+    const html = generateWelcomeEmailHtml({
+      username,
+      email: toEmail,
+      memberId,
+      frontendUrl,
+    });
+    const subject = `Welcome to PageTurner, ${username} — Your Official Reader Passport & Starter Pack`;
+
+    // Prefer HTTPS email API (Resend) when configured — works on Render free tier where SMTP ports are blocked
+    if (process.env.RESEND_API_KEY) {
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM || 'PageTurner Sanctuary <onboarding@resend.dev>',
+          to: [toEmail],
+          subject,
+          html,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        return { success: true, messageId: data.id, provider: 'resend', previewUrl: null, memberId, sentTo: toEmail };
+      }
+    }
 
     const mailOptions = {
       from: fromAddress,
       to: toEmail,
-      subject: `Welcome to PageTurner, ${username} — Your Official Reader Passport & Starter Pack`,
-      html: generateWelcomeEmailHtml({
-        username,
-        email: toEmail,
+      subject,
+      html,
+    };
+
+    try {
+      const info = await transporter.sendMail(mailOptions);
+      console.log(`[Email Service] ✅ Welcome email dispatched to ${toEmail} (MessageId: ${info.messageId})`);
+
+      const previewUrl = nodemailer.getTestMessageUrl(info);
+      if (previewUrl) {
+        console.log(`[Email Service] ✉️ Preview Welcome Email: ${previewUrl}`);
+      }
+
+      return {
+        success: true,
+        messageId: info.messageId,
+        previewUrl: previewUrl || null,
         memberId,
-        frontendUrl,
-      }),
-    };
-
-    const info = await transporter.sendMail(mailOptions);
-    console.log(`[Email Service] ✅ Welcome email dispatched to ${toEmail} (MessageId: ${info.messageId})`);
-
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-    if (previewUrl) {
-      console.log(`[Email Service] ✉️ Preview Welcome Email: ${previewUrl}`);
+        sentTo: toEmail,
+      };
+    } catch (smtpErr) {
+      // Cloud hosts like Render free tier block outbound SMTP (465/587) -> return hosted preview fallback
+      const backendPreviewUrl = `${resolveFrontendUrl(options.frontendUrl)}/auth/email/preview?username=${encodeURIComponent(username || '')}&email=${encodeURIComponent(toEmail || '')}`;
+      console.warn(`[Email Service] SMTP unavailable (${smtpErr.message}); returning preview fallback.`);
+      return {
+        success: true,
+        fallback: true,
+        smtpError: smtpErr.message,
+        previewUrl: backendPreviewUrl,
+        memberId,
+        sentTo: toEmail,
+      };
     }
-
-    return {
-      success: true,
-      messageId: info.messageId,
-      previewUrl: previewUrl || null,
-      memberId,
-      sentTo: toEmail,
-    };
   } catch (error) {
     console.error(`[Email Service] ❌ Failed to send welcome email to ${toEmail}:`, error.message);
     return { success: false, error: error.message };

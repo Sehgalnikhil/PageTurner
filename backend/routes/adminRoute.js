@@ -871,7 +871,10 @@ router.post('/users/:id/welcome-email', async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: 'The mail server accepted the welcome email.',
+      message: emailSent.fallback
+        ? 'Welcome email queued (SMTP blocked by host; preview generated).'
+        : 'The mail server accepted the welcome email.',
+      previewUrl: emailSent.previewUrl || null,
     });
   } catch (error) {
     next(error);
