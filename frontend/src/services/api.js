@@ -271,6 +271,8 @@ export const bookService = {
 
 export const authService = {
   login: (credentials) => api.post('/auth/login', credentials),
+  verifyLoginOtp: (data) => api.post('/auth/verify-login-otp', data),
+  resendLoginOtp: (email) => api.post('/auth/resend-login-otp', { email }),
   register: (userData) => api.post('/auth/register', userData),
   getProfile: () => api.get('/auth/me'),
   sendWelcomeEmail: (data) => api.post('/auth/send-welcome-email', data),

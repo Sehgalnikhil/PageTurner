@@ -19,6 +19,9 @@ import { playWaxSealCrack, playRevealChime } from '../utils/soundEffects';
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
+  const [resending, setResending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
@@ -56,9 +59,18 @@ const Login = () => {
     try {
       playWaxSealCrack();
       const { data } = await authService.login({ email: email.trim(), password });
+      if (data?.otpRequired) {
+        setOtpStep(true);
+        setOtp('');
+        enqueueSnackbar(data.message || 'Verification code sent to your email.', {
+          variant: 'info',
+          autoHideDuration: 4000,
+        });
+        return;
+      }
       playRevealChime();
       login(data);
-      enqueueSnackbar(`Welcome back to your sanctuary, ${data.username}! ✉️`, {
+      enqueueSnackbar(`Welcome back to your sanctuary, ${data.username}!`, {
         variant: 'success',
         autoHideDuration: 4000,
       });
@@ -70,6 +82,49 @@ const Login = () => {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    if (e) e.preventDefault();
+    const cleaned = otp.trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      setErrors({ otp: 'Please enter the 6-digit code sent to your email' });
+      return;
+    }
+    setErrors({});
+    setLoading(true);
+    try {
+      playWaxSealCrack();
+      const { data } = await authService.verifyLoginOtp({ email: email.trim(), otp: cleaned });
+      playRevealChime();
+      login(data);
+      enqueueSnackbar(`Welcome back to your sanctuary, ${data.username}!`, {
+        variant: 'success',
+        autoHideDuration: 4000,
+      });
+      navigate(from, { replace: true });
+    } catch (error) {
+      enqueueSnackbar(
+        error.customMessage || error.response?.data?.message || 'Invalid or expired verification code',
+        { variant: 'error' }
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setResending(true);
+    try {
+      const { data } = await authService.resendLoginOtp(email.trim());
+      enqueueSnackbar(data?.message || 'A new 6-digit code has been sent.', { variant: 'info' });
+    } catch (error) {
+      enqueueSnackbar(error.customMessage || error.response?.data?.message || 'Could not resend code', {
+        variant: 'error',
+      });
+    } finally {
+      setResending(false);
     }
   };
 
@@ -108,13 +163,67 @@ const Login = () => {
                 {/* Circular Reader Passport Postmark Stamp from Reference */}
               </div>
 
-              <h1>Welcome back</h1>
+              <h1>{otpStep ? 'Enter verification code' : 'Welcome back'}</h1>
               {/* Description */}
               <p className="text-xs text-[#84766B] mt-1 leading-relaxed font-normal">
-                Sign in to access your shelf and reading notes.
+                {otpStep
+                  ? `We sent a 6-digit login code to ${email.trim()}. Enter it below to complete sign-in.`
+                  : 'Sign in to access your shelf and reading notes.'}
               </p>
 
-              {/* The Sign In Form */}
+              {/* The Sign In / OTP Form */}
+              {otpStep ? (
+                <form onSubmit={handleVerifyOtp} className="mt-4 space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#302722] mb-1">
+                      6-Digit Email Code
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="••••••"
+                      autoFocus
+                      className="w-full px-4 py-3 rounded-xl border border-[#E9DED0] bg-[#FFFDF9] text-center font-mono text-lg tracking-[0.4em] text-[#302722] placeholder:text-[#84766B]/40 focus:outline-none focus:border-[#92283F] focus:ring-1 focus:ring-[#92283F]"
+                    />
+                    {errors.otp && (
+                      <p className="text-[11px] text-[#92283F] font-medium mt-1">{errors.otp}</p>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-12 sm:h-[50px] rounded-full bg-[#92283F] hover:bg-[#702338] text-white text-[13.5px] sm:text-sm font-semibold tracking-wide flex items-center justify-center gap-2.5 shadow-[0_4px_16px_rgba(146,40,63,0.22)] transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {loading ? 'Verifying…' : 'Verify & Sign In'}
+                  </button>
+
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpStep(false);
+                        setOtp('');
+                        setErrors({});
+                      }}
+                      className="text-[#84766B] hover:text-[#302722] cursor-pointer"
+                    >
+                      &larr; Change email
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resending}
+                      onClick={handleResendOtp}
+                      className="font-semibold text-[#92283F] hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      {resending ? 'Sending…' : 'Resend code'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
               <form onSubmit={handleLogin} className="mt-3.5 space-y-3">
                 
                 {/* 1. Email Address Field */}
@@ -200,6 +309,7 @@ const Login = () => {
                   )}
                 </button>
               </form>
+              )}
 
               {/* Bottom New User Link */}
               <div className="mt-5 text-center text-xs text-[#84766B]">

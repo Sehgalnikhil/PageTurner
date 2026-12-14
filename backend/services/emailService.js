@@ -1318,3 +1318,83 @@ export const sendPasswordResetEmail = async (toEmail, username, resetToken, opti
     return { success: false, error: error.message };
   }
 };
+
+export const sendLoginOtpEmail = async (toEmail, username, otpCode, options = {}) => {
+  try {
+    const subject = `${otpCode} is your PageTurner Sign-In Verification Code`;
+    const html = `
+      <div style="font-family: Georgia, serif; max-width: 520px; margin: 0 auto; background: #FAF5EC; border: 1px solid #DFD1BE; border-radius: 16px; padding: 28px; color: #2C1E18;">
+        <p style="font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #8F1738; margin: 0 0 8px;">PageTurner Sanctuary &bull; Security Check</p>
+        <h2 style="margin: 0 0 12px; font-size: 22px; color: #163A2E;">Your 6-Digit Sign-In Code</h2>
+        <p style="font-size: 14px; line-height: 1.6; margin: 0 0 18px;">Hello ${username || 'Reader'}, use the verification code below to finish signing in. This code expires in <strong>10 minutes</strong>.</p>
+        <div style="background: #FFFFFF; border: 1px solid #DFD1BE; border-radius: 12px; padding: 18px; text-align: center; margin: 0 0 18px;">
+          <span style="font-family: monospace; font-size: 32px; font-weight: bold; letter-spacing: 0.28em; color: #163A2E;">${otpCode}</span>
+        </div>
+        <p style="font-size: 12px; color: #6E5F53; margin: 0;">If you did not request this login, you can safely ignore this email.</p>
+      </div>
+    `;
+
+    if (process.env.BREVO_API_KEY) {
+      const senderEmail = (process.env.EMAIL_USER || 'curator@pageturner.io').trim();
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': process.env.BREVO_API_KEY.trim(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'PageTurner Sanctuary', email: senderEmail },
+          to: [{ email: toEmail, name: username || toEmail }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        return { success: true, messageId: data.messageId, provider: 'brevo' };
+      }
+      const errTxt = await resp.text().catch(() => '');
+      return { success: false, error: `Brevo HTTP ${resp.status}: ${errTxt}` };
+    }
+
+    if (process.env.RESEND_API_KEY) {
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM || 'PageTurner Sanctuary <onboarding@resend.dev>',
+          to: [toEmail],
+          subject,
+          html,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        return { success: true, messageId: data.id, provider: 'resend' };
+      }
+      const errTxt = await resp.text().catch(() => '');
+      return { success: false, error: `Resend HTTP ${resp.status}: ${errTxt}` };
+    }
+
+    const transporter = await getTransporter();
+    if (!transporter) {
+      return { success: false, error: 'No email transporter configured' };
+    }
+
+    const fromAddress = process.env.EMAIL_USER
+      ? `"PageTurner Sanctuary" <${process.env.EMAIL_USER}>`
+      : '"PageTurner Sanctuary" <curator@pageeturner.netlify.app>';
+    const info = await transporter.sendMail({ from: fromAddress, to: toEmail, subject, html });
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (previewUrl) {
+      console.log(`[Email Service] ✉️ Login OTP Preview (${otpCode}): ${previewUrl}`);
+    }
+    return { success: true, messageId: info.messageId, previewUrl: previewUrl || null, provider: 'smtp' };
+  } catch (error) {
+    console.error(`[Email Service] ❌ Failed to send login OTP to ${toEmail}:`, error.message);
+    return { success: false, error: error.message };
+  }
+};

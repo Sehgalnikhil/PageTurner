@@ -57,6 +57,8 @@ const userSchema = mongoose.Schema(
     following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     suspendedAt: { type: Date, default: null },
     sessionsRevokedAt: { type: Date, default: null },
+    loginOtpHash: { type: String, default: null },
+    loginOtpExpires: { type: Date, default: null },
     adminPlanOverride: { type: String, enum: ['free', 'patron', 'curator', null], default: null },
     // Monetization & Subscription Entitlements
     plan: {

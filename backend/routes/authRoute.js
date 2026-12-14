@@ -15,6 +15,7 @@ import {
   generateLoginNotificationEmailHtml,
   sendPasswordResetEmail,
   generatePasswordResetEmailHtml,
+  sendLoginOtpEmail,
 } from '../services/emailService.js';
 
 const router = express.Router();
@@ -114,39 +115,138 @@ router.post('/register', async (req, res) => {
 });
 
 // @route   POST /auth/login
-// @desc    Authenticate a user
+// @desc    Step 1: Verify password and dispatch real-time 6-digit email OTP
 // @access  Public
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = String(req.body?.email || '').trim();
+    const password = String(req.body?.password || '');
 
-    // Check for user email
     const user = await User.findOne({ email });
 
     if (user && (await bcrypt.compare(password, user.password))) {
-      if (user.suspendedAt) return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'This account is suspended.' });
-      // Dispatches security alert & welcome back email to user asynchronously
-      sendLoginNotificationEmail(user.email, user.username, {
-        ip: req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || '127.0.0.1',
-        userAgent: req.headers['user-agent'] || 'Web Browser',
-        time: new Date(),
+      if (user.suspendedAt) {
+        return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'This account is suspended.' });
+      }
+
+      const otpCode = String(crypto.randomInt(100000, 1000000));
+      user.loginOtpHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+      user.loginOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
+      await user.save();
+
+      const emailResult = await sendLoginOtpEmail(user.email, user.username, otpCode, {
         frontendUrl: req.headers.origin || req.headers.referer || '',
       });
 
-      res.json({
-        _id: user.id,
-        username: user.username,
+      if (!emailResult?.success) {
+        user.loginOtpHash = null;
+        user.loginOtpExpires = null;
+        await user.save();
+        return res.status(502).json({
+          message: emailResult?.error
+            ? `Could not send verification email: ${emailResult.error}`
+            : 'Could not deliver verification code to your email.',
+        });
+      }
+
+      return res.status(200).json({
+        otpRequired: true,
         email: user.email,
-        role: user.role,
-        avatar: user.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
-        token: generateToken(user._id),
+        expiresInSeconds: 600,
+        message: 'A 6-digit verification code has been sent to your email.',
       });
-    } else {
-      res.status(401).json({ message: 'Invalid credentials' });
     }
+
+    return res.status(401).json({ message: 'Invalid credentials' });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// @route   POST /auth/verify-login-otp
+// @desc    Step 2: Verify 6-digit email OTP and issue JWT token
+// @access  Public
+router.post('/verify-login-otp', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim();
+    const otp = String(req.body?.otp || '').trim();
+
+    if (!email || !/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ message: 'Please enter a valid 6-digit verification code.' });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user || !user.loginOtpHash || !user.loginOtpExpires || user.loginOtpExpires <= new Date()) {
+      return res.status(401).json({ message: 'Verification code is invalid or has expired.' });
+    }
+
+    const submittedHash = crypto.createHash('sha256').update(otp).digest('hex');
+    const expectedBuf = Buffer.from(user.loginOtpHash, 'utf8');
+    const actualBuf = Buffer.from(submittedHash, 'utf8');
+
+    if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+      return res.status(401).json({ message: 'Incorrect verification code.' });
+    }
+
+    user.loginOtpHash = null;
+    user.loginOtpExpires = null;
+    await user.save();
+
+    sendLoginNotificationEmail(user.email, user.username, {
+      ip: req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || '127.0.0.1',
+      userAgent: req.headers['user-agent'] || 'Web Browser',
+      time: new Date(),
+      frontendUrl: req.headers.origin || req.headers.referer || '',
+    });
+
+    return res.status(200).json({
+      _id: user.id,
+      username: user.username,
+      email: user.email,
+      role: user.role,
+      avatar: user.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
+      token: generateToken(user._id),
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// @route   POST /auth/resend-login-otp
+// @desc    Resend a fresh 6-digit login OTP for an active login attempt
+// @access  Public
+router.post('/resend-login-otp', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim();
+    const user = await User.findOne({ email });
+
+    if (!user || !user.loginOtpExpires) {
+      return res.status(400).json({ message: 'Please enter your email and password first.' });
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    user.loginOtpHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+    user.loginOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    const emailResult = await sendLoginOtpEmail(user.email, user.username, otpCode, {
+      frontendUrl: req.headers.origin || req.headers.referer || '',
+    });
+
+    if (!emailResult?.success) {
+      return res.status(502).json({ message: emailResult?.error || 'Could not resend verification code.' });
+    }
+
+    return res.status(200).json({
+      otpRequired: true,
+      expiresInSeconds: 600,
+      message: 'A new 6-digit verification code has been sent to your email.',
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: 'Server error' });
   }
 });
 
@@ -187,7 +287,7 @@ router.put('/avatar', protect, async (req, res) => {
 // @access  Private (Demonstrates Protected Route & JWT verification)
 router.get('/me', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-password -resetPasswordToken -resetPasswordExpires -sessionsRevokedAt');
+    const user = await User.findById(req.user._id).select('-password -resetPasswordToken -resetPasswordExpires -loginOtpHash -loginOtpExpires -sessionsRevokedAt');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
