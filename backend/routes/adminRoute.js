@@ -131,33 +131,81 @@ router.use(protect, admin);
 // @access  Private / Admin
 router.get('/stats', async (req, res, next) => {
   try {
-    const totalBooks = await Book.countDocuments();
-    const totalUsers = await User.countDocuments();
-    const totalAuditLogs = await AuditLog.countDocuments();
+    const [
+      totalBooks,
+      totalUsers,
+      totalAuditLogs,
+      books,
+      recentBooks,
+      recentUsers,
+      totalPosts,
+      totalParlours,
+      totalReadingLists,
+      totalMarginalia,
+      totalActivities,
+      totalSubscribers,
+      userRolePlanAgg,
+      txAgg,
+    ] = await Promise.all([
+      Book.countDocuments(),
+      User.countDocuments(),
+      AuditLog.countDocuments(),
+      Book.find({}).select('title author category averageRating reviews createdAt isFeatured').lean(),
+      Book.find({})
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .select('title author publishYear category image averageRating createdAt isFeatured')
+        .lean(),
+      User.find({})
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .select('username email role plan createdAt')
+        .lean(),
+      CommunityPost.countDocuments(),
+      Parlour.countDocuments(),
+      ReadingList.countDocuments(),
+      Marginalia.countDocuments(),
+      Activity.countDocuments(),
+      DispatchSubscriber.countDocuments(),
+      User.aggregate([
+        {
+          $group: {
+            _id: null,
+            admins: { $sum: { $cond: [{ $eq: ['$role', 'admin'] }, 1, 0] } },
+            suspended: { $sum: { $cond: [{ $ne: ['$suspendedAt', null] }, 1, 0] } },
+            patron: { $sum: { $cond: [{ $eq: ['$plan', 'patron'] }, 1, 0] } },
+            curator: { $sum: { $cond: [{ $eq: ['$plan', 'curator'] }, 1, 0] } },
+            free: { $sum: { $cond: [{ $or: [{ $eq: ['$plan', 'free'] }, { $not: ['$plan'] }] }, 1, 0] } },
+          },
+        },
+      ]),
+      Transaction.aggregate([
+        { $match: { status: 'completed' } },
+        {
+          $group: {
+            _id: null,
+            completedCount: { $sum: 1 },
+            totalRevenueINR: { $sum: '$amount' },
+          },
+        },
+      ]),
+    ]);
 
-    // Aggregate reviews count, ratings, and rating histogram
-    const books = await Book.find({}).select('title category averageRating reviews createdAt isFeatured');
-    
     let totalReviews = 0;
     let ratingSum = 0;
     let ratedBooksCount = 0;
     let featuredBooksCount = 0;
     const categoryMap = {};
-
-    // Rating histogram: count of 5, 4, 3, 2, 1 star reviews
     const ratingHistogram = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
 
     books.forEach((book) => {
-      // Category tally
       const cat = book.category || 'Uncategorized';
       categoryMap[cat] = (categoryMap[cat] || 0) + 1;
 
-      // Featured tally
       if (book.isFeatured) {
         featuredBooksCount += 1;
       }
 
-      // Reviews tally & histogram
       if (Array.isArray(book.reviews)) {
         totalReviews += book.reviews.length;
         book.reviews.forEach((r) => {
@@ -166,7 +214,6 @@ router.get('/stats', async (req, res, next) => {
         });
       }
 
-      // Average rating tally
       if (book.averageRating > 0) {
         ratingSum += book.averageRating;
         ratedBooksCount += 1;
@@ -179,17 +226,17 @@ router.get('/stats', async (req, res, next) => {
       .map(([category, count]) => ({ category, count }))
       .sort((a, b) => b.count - a.count);
 
-    // Recent 5 books
-    const recentBooks = await Book.find({})
-      .sort({ createdAt: -1 })
-      .limit(5)
-      .select('title author publishYear category image averageRating createdAt isFeatured');
-
-    // Recent 5 users
-    const recentUsers = await User.find({})
-      .sort({ createdAt: -1 })
-      .limit(5)
-      .select('username email role createdAt');
+    const topRatedBooks = books
+      .filter((b) => (b.averageRating || 0) > 0)
+      .sort((a, b) => (b.averageRating || 0) - (a.averageRating || 0) || (b.reviews?.length || 0) - (a.reviews?.length || 0))
+      .slice(0, 5)
+      .map((b) => ({
+        _id: b._id,
+        title: b.title,
+        author: b.author,
+        averageRating: Number((b.averageRating || 0).toFixed(2)),
+        reviewsCount: Array.isArray(b.reviews) ? b.reviews.length : 0,
+      }));
 
     // Recent 5 reviews flattened
     const allRecentReviews = [];
@@ -211,6 +258,9 @@ router.get('/stats', async (req, res, next) => {
     allRecentReviews.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     const recentReviews = allRecentReviews.slice(0, 5);
 
+    const rolePlan = userRolePlanAgg[0] || { admins: 0, suspended: 0, patron: 0, curator: 0, free: totalUsers };
+    const txSummary = txAgg[0] || { completedCount: 0, totalRevenueINR: 0 };
+
     // System health telemetry
     const memory = process.memoryUsage();
     const system = {
@@ -224,6 +274,7 @@ router.get('/stats', async (req, res, next) => {
       dbHost: mongoose.connection.host || '127.0.0.1',
       dbName: mongoose.connection.name || 'books-collection',
       emailConfigured: !!(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+      razorpayConfigured: !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
     };
 
     return res.status(200).json({
@@ -237,6 +288,25 @@ router.get('/stats', async (req, res, next) => {
         categoryDistribution,
         ratingHistogram,
         totalAuditLogs,
+        paidUsersCount: (rolePlan.patron || 0) + (rolePlan.curator || 0),
+        adminUsersCount: rolePlan.admins || 0,
+        suspendedUsersCount: rolePlan.suspended || 0,
+        planBreakdown: {
+          free: rolePlan.free || 0,
+          patron: rolePlan.patron || 0,
+          curator: rolePlan.curator || 0,
+        },
+        completedTransactions: txSummary.completedCount || 0,
+        totalRevenueINR: txSummary.totalRevenueINR || 0,
+        community: {
+          posts: totalPosts,
+          parlours: totalParlours,
+          lists: totalReadingLists,
+          marginalia: totalMarginalia,
+          activities: totalActivities,
+          subscribers: totalSubscribers,
+        },
+        topRatedBooks,
       },
       recentBooks,
       recentUsers,

@@ -112,46 +112,122 @@ function Time({ value }) {
 function Overview({ onNavigate }) {
   const state = useConsoleResource(adminService.getStats);
   return <>
-    <SectionHead title="Overview" description="Catalog health, account activity, and recent changes.">
+    <SectionHead title="Overview" description="Catalog health, reader engagement, membership telemetry, and recent activity.">
       <button type="button" onClick={() => state.refresh()}><PiArrowClockwise /> Refresh</button>
     </SectionHead>
-    <Surface state={state}>{({ stats, system, recentBooks, recentUsers, recentReviews }) => <>
-      <div className="admin-metrics">
-        {[['Books', stats.totalBooks, 'catalog'], ['Accounts', stats.totalUsers, 'accounts'], ['Reviews', stats.totalReviews, 'reviews'], ['Featured', stats.featuredBooksCount, 'catalog']].map(([label, value, tab]) => (
-          <button type="button" className="admin-stat" key={label} onClick={() => onNavigate(tab)}><span>{label}</span><strong>{Number(value).toLocaleString()}</strong></button>
-        ))}
-      </div>
-      <div className="admin-columns">
-        <section className="admin-panel"><h3>Catalog by genre</h3>
-          {stats.categoryDistribution.length ? (() => {
-            const max = Math.max(...stats.categoryDistribution.map((item) => item.count));
-            return <ul className="admin-meters">{stats.categoryDistribution.slice(0, 10).map(({ category, count }) => (
-              <li key={category}><span>{category}</span><meter max={max} value={count} aria-label={category} /><strong>{count}</strong></li>
-            ))}</ul>;
-          })() : <p>No catalog books yet.</p>}
-        </section>
-        <section className="admin-panel"><h3>Runtime</h3>
-          <dl className="admin-data-list">
-            <div><dt>Database</dt><dd>{system.dbState}</dd></div>
-            <div><dt>Node.js</dt><dd>{system.nodeVersion}</dd></div>
-            <div><dt>Environment</dt><dd>{system.environment}</dd></div>
-            <div><dt>Memory in use</dt><dd>{system.memoryHeapUsedMB} MB</dd></div>
-            <div><dt>Email delivery</dt><dd>{system.emailConfigured ? 'Configured' : 'Unavailable'}</dd></div>
-          </dl>
-        </section>
-        <section className="admin-panel"><h3>New books</h3>
-          <ul className="admin-compact-list">{recentBooks.map((book) => <li key={book._id}><Link to={`/books/details/${book._id}`}>{book.title}</Link><Time value={book.createdAt} /></li>)}</ul>
-          {!recentBooks.length && <p>No books yet.</p>}
-        </section>
-        <section className="admin-panel"><h3>Recent activity</h3>
-          <ul className="admin-compact-list">
-            {recentUsers.slice(0, 3).map((user) => <li key={user._id}><span>{user.username} registered</span><Time value={user.createdAt} /></li>)}
-            {recentReviews.slice(0, 3).map((item) => <li key={item.reviewId}><span>{item.rating}/5 · {item.bookTitle}</span><Time value={item.createdAt} /></li>)}
-          </ul>
-          {!recentUsers.length && !recentReviews.length && <p>No recent account or review activity.</p>}
-        </section>
-      </div>
-    </>}</Surface>
+    <Surface state={state}>{({ stats, system, recentBooks, recentUsers, recentReviews }) => {
+      const community = stats.community || {};
+      const planBreakdown = stats.planBreakdown || {};
+      const histogram = stats.ratingHistogram || {};
+      const ratingMax = Math.max(1, ...[5, 4, 3, 2, 1].map((star) => histogram[star] || 0));
+      const formatUptime = (secs = 0) => {
+        const h = Math.floor(secs / 3600);
+        const m = Math.floor((secs % 3600) / 60);
+        return h > 0 ? `${h}h ${m}m` : `${m}m ${secs % 60}s`;
+      };
+
+      return <>
+        <div className="admin-metrics">
+          {[
+            ['Books', Number(stats.totalBooks || 0).toLocaleString(), 'catalog'],
+            ['Accounts', Number(stats.totalUsers || 0).toLocaleString(), 'accounts'],
+            ['Reviews', Number(stats.totalReviews || 0).toLocaleString(), 'reviews'],
+            ['Avg rating', `${stats.averageRating || 0} / 5`, 'reviews'],
+            ['Paid patrons', Number(stats.paidUsersCount || 0).toLocaleString(), 'accounts'],
+            ['Revenue (INR)', `₹${Number(stats.totalRevenueINR || 0).toLocaleString()}`, 'accounts'],
+            ['Salon posts', Number(community.posts || 0).toLocaleString(), 'overview'],
+            ['Audit events', Number(stats.totalAuditLogs || 0).toLocaleString(), 'audit'],
+          ].map(([label, value, tab]) => (
+            <button type="button" className="admin-stat" key={label} onClick={() => onNavigate(tab)}><span>{label}</span><strong>{value}</strong></button>
+          ))}
+        </div>
+        <div className="admin-columns">
+          <section className="admin-panel"><h3>Catalog by genre</h3>
+            {stats.categoryDistribution.length ? (() => {
+              const max = Math.max(...stats.categoryDistribution.map((item) => item.count));
+              return <ul className="admin-meters">{stats.categoryDistribution.slice(0, 10).map(({ category, count }) => (
+                <li key={category}><span>{category}</span><meter max={max} value={count} aria-label={category} /><strong>{count}</strong></li>
+              ))}</ul>;
+            })() : <p>No catalog books yet.</p>}
+          </section>
+
+          <section className="admin-panel"><h3>Rating distribution</h3>
+            {stats.totalReviews > 0 ? (
+              <ul className="admin-meters">
+                {[5, 4, 3, 2, 1].map((star) => {
+                  const count = histogram[star] || 0;
+                  return (
+                    <li key={star}>
+                      <span>{star} ★</span>
+                      <meter max={ratingMax} value={count} aria-label={`${star} star reviews`} />
+                      <strong>{count}</strong>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p>No reader reviews yet.</p>}
+          </section>
+
+          <section className="admin-panel"><h3>Membership &amp; billing</h3>
+            <dl className="admin-data-list">
+              <div><dt>Free readers</dt><dd>{planBreakdown.free ?? 0}</dd></div>
+              <div><dt>Sanctuary Patron</dt><dd>{planBreakdown.patron ?? 0}</dd></div>
+              <div><dt>Grand Curator</dt><dd>{planBreakdown.curator ?? 0}</dd></div>
+              <div><dt>Admin accounts</dt><dd>{stats.adminUsersCount ?? 0}</dd></div>
+              <div><dt>Suspended</dt><dd>{stats.suspendedUsersCount ?? 0}</dd></div>
+              <div><dt>Completed orders</dt><dd>{stats.completedTransactions ?? 0}</dd></div>
+            </dl>
+          </section>
+
+          <section className="admin-panel"><h3>Community pulse</h3>
+            <dl className="admin-data-list">
+              <div><dt>Reading parlours</dt><dd>{community.parlours ?? 0}</dd></div>
+              <div><dt>Salon posts</dt><dd>{community.posts ?? 0}</dd></div>
+              <div><dt>Curated lists</dt><dd>{community.lists ?? 0}</dd></div>
+              <div><dt>Marginalia notes</dt><dd>{community.marginalia ?? 0}</dd></div>
+              <div><dt>Reader activities</dt><dd>{community.activities ?? 0}</dd></div>
+              <div><dt>Dispatch subscribers</dt><dd>{community.subscribers ?? 0}</dd></div>
+            </dl>
+          </section>
+
+          <section className="admin-panel"><h3>Top rated books</h3>
+            <ul className="admin-compact-list">
+              {(stats.topRatedBooks || []).map((book) => (
+                <li key={book._id}>
+                  <Link to={`/books/details/${book._id}`}>{book.title}</Link>
+                  <span>{book.averageRating} ★ ({book.reviewsCount})</span>
+                </li>
+              ))}
+            </ul>
+            {!(stats.topRatedBooks || []).length && <p>No rated books yet.</p>}
+          </section>
+
+          <section className="admin-panel"><h3>Runtime telemetry</h3>
+            <dl className="admin-data-list">
+              <div><dt>Database</dt><dd>{system.dbState}</dd></div>
+              <div><dt>Uptime</dt><dd>{formatUptime(system.uptimeSeconds)}</dd></div>
+              <div><dt>Node.js</dt><dd>{system.nodeVersion}</dd></div>
+              <div><dt>Memory in use</dt><dd>{system.memoryHeapUsedMB} / {system.memoryHeapTotalMB} MB</dd></div>
+              <div><dt>Razorpay</dt><dd>{system.razorpayConfigured ? 'Configured' : 'Unavailable'}</dd></div>
+              <div><dt>Email delivery</dt><dd>{system.emailConfigured ? 'Configured' : 'Unavailable'}</dd></div>
+            </dl>
+          </section>
+
+          <section className="admin-panel"><h3>New books</h3>
+            <ul className="admin-compact-list">{recentBooks.map((book) => <li key={book._id}><Link to={`/books/details/${book._id}`}>{book.title}</Link><Time value={book.createdAt} /></li>)}</ul>
+            {!recentBooks.length && <p>No books yet.</p>}
+          </section>
+
+          <section className="admin-panel"><h3>Recent activity</h3>
+            <ul className="admin-compact-list">
+              {recentUsers.slice(0, 3).map((user) => <li key={user._id}><span>{user.username} registered</span><Time value={user.createdAt} /></li>)}
+              {recentReviews.slice(0, 3).map((item) => <li key={item.reviewId}><span>{item.rating}/5 · {item.bookTitle}</span><Time value={item.createdAt} /></li>)}
+            </ul>
+            {!recentUsers.length && !recentReviews.length && <p>No recent account or review activity.</p>}
+          </section>
+        </div>
+      </>;
+    }}</Surface>
   </>;
 }
 
