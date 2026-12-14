@@ -18,6 +18,7 @@ const billingProvider = () =>
 router.get('/plans', (req, res) => {
   res.status(200).json({
     provider: billingProvider(),
+    razorpayKeyId: process.env.RAZORPAY_KEY_ID || null,
     plans: PLANS,
   });
 });

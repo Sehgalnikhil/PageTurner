@@ -71,6 +71,7 @@ const Pricing = () => {
 
   const [plans, setPlans] = useState([]);
   const [provider, setProvider] = useState(null);
+  const [serverRazorpayKey, setServerRazorpayKey] = useState(null);
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'annual'
   const [currency, setCurrency] = useState('INR'); // 'INR' | 'USD'
   const [statusData, setStatusData] = useState(null);
@@ -85,6 +86,7 @@ const Pricing = () => {
     billingService.getPlans().then(({ data }) => {
       setPlans(data.plans || []);
       setProvider(data.provider || 'unavailable');
+      if (data.razorpayKeyId) setServerRazorpayKey(data.razorpayKeyId);
     }).catch(() => setPlansError(true));
   };
 
@@ -142,7 +144,20 @@ const Pricing = () => {
           ? selectedPlan?.annualUSD
           : selectedPlan?.monthlyUSD;
 
-      const razorpayKeyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      // Ensure Razorpay checkout script is loaded even on slow connections
+      if (provider === 'razorpay' && typeof window.Razorpay !== 'function') {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="checkout.razorpay.com"]');
+          if (existing && typeof window.Razorpay === 'function') return resolve();
+          const s = document.createElement('script');
+          s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('Could not load Razorpay checkout script.'));
+          document.head.appendChild(s);
+        });
+      }
+
+      const razorpayKeyId = import.meta.env.VITE_RAZORPAY_KEY_ID || serverRazorpayKey;
       if (provider === 'razorpay' && (!razorpayKeyId || typeof window.Razorpay !== 'function')) {
         throw new Error('Razorpay checkout is unavailable right now.');
       }
