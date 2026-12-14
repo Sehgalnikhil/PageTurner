@@ -851,11 +851,15 @@ router.post('/users/:id/welcome-email', async (req, res, next) => {
     }
 
     if (!(process.env.EMAIL_USER && process.env.EMAIL_PASS)) {
-      return res.status(503).json({ message: 'Live email delivery is not configured.' });
+      return res.status(503).json({ message: 'Live email delivery is not configured (set EMAIL_USER and EMAIL_PASS).' });
     }
     const emailSent = await sendWelcomeEmail(user.email, user.username);
-    if (!emailSent?.success || emailSent.previewUrl) {
-      return res.status(502).json({ message: 'The email service did not confirm delivery.' });
+    if (!emailSent?.success) {
+      return res.status(502).json({
+        message: emailSent?.error
+          ? `Email dispatch failed: ${emailSent.error}`
+          : 'The email service did not confirm delivery.',
+      });
     }
 
     await logAuditEvent({

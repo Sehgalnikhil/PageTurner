@@ -6,7 +6,8 @@ export const readerHandle = (name = '') => name.toLowerCase().replace(/\s+/g, '_
 export const includesReader = (list = [], user) =>
   Boolean(user?.username && (list.includes(user.username) || list.includes(readerHandle(user.username))));
 
-export const errorMessage = (error, fallback) => error.response?.data?.message || fallback;
+export const errorMessage = (error, fallback) =>
+  error?.response?.data?.message || error?.customMessage || fallback;
 
 export const dateLabel = (value) => {
   const date = new Date(value);

@@ -32,6 +32,9 @@ export const getTransporter = async () => {
   if (emailUser && emailPass) {
     return nodemailer.createTransport({
       service: 'gmail',
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 6000,
       auth: {
         user: emailUser,
         pass: emailPass,
@@ -47,6 +50,9 @@ export const getTransporter = async () => {
         host: 'smtp.ethereal.email',
         port: 587,
         secure: false,
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 6000,
         auth: {
           user: testAccount.user,
           pass: testAccount.pass,
