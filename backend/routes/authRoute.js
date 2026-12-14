@@ -153,7 +153,11 @@ router.post('/login', async (req, res) => {
         otpRequired: true,
         email: user.email,
         expiresInSeconds: 600,
-        message: 'A 6-digit verification code has been sent to your email.',
+        provider: emailResult.provider || 'smtp',
+        previewUrl: emailResult.previewUrl || null,
+        message: emailResult.previewUrl
+          ? 'Email key not set on server — OTP sent to Ethereal preview inbox.'
+          : 'A 6-digit verification code has been sent to your email.',
       });
     }
 

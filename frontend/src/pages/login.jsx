@@ -63,8 +63,8 @@ const Login = () => {
         setOtpStep(true);
         setOtp('');
         enqueueSnackbar(data.message || 'Verification code sent to your email.', {
-          variant: 'info',
-          autoHideDuration: 4000,
+          variant: data.previewUrl ? 'warning' : 'info',
+          autoHideDuration: 6000,
         });
         return;
       }
