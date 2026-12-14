@@ -58,7 +58,8 @@ function useAdminAction(refresh) {
     try {
       const result = await operation();
       onSuccess?.(result);
-      if (success) enqueueSnackbar(success, { variant: 'success' });
+      const msg = typeof success === 'function' ? success(result) : success;
+      if (msg) enqueueSnackbar(msg, { variant: result?.data?.fallback ? 'warning' : 'success' });
       await refresh?.(true);
     } catch (failure) {
       setError(errorMessage(failure, 'The operation could not be completed.'));
@@ -413,7 +414,7 @@ function Accounts() {
     {remove && <Confirm title="Delete account?" text={`${remove.username} will lose access to PageTurner. Public contributions can be moderated separately.`}
       typed="DELETE" action={action} onClose={close} onConfirm={() => action.run(() => adminService.deleteUser(remove._id), 'Account deleted.', close)} />}
     {mail && <Confirm title="Send welcome email?" text={`Send a welcome email to ${mail.email}.`} label="Send email" action={action} onClose={close}
-      onConfirm={() => action.run(() => adminService.sendWelcomeEmail(mail._id), 'The mail server accepted the email.', close)} />}
+      onConfirm={() => action.run(() => adminService.sendWelcomeEmail(mail._id), (res) => res?.data?.message || 'The mail server accepted the email.', close)} />}
   </>;
 }
 

@@ -1149,7 +1149,30 @@ export const sendWelcomeEmail = async (toEmail, username, options = {}) => {
     });
     const subject = `Welcome to PageTurner, ${username} — Your Official Reader Passport & Starter Pack`;
 
-    // Prefer HTTPS email API (Resend) when configured — works on Render free tier where SMTP ports are blocked
+    // Prefer HTTPS email APIs (Brevo / Resend) when configured — works on Render free tier where SMTP ports are blocked
+    if (process.env.BREVO_API_KEY) {
+      const senderEmail = (process.env.EMAIL_USER || 'curator@pageturner.io').trim();
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': process.env.BREVO_API_KEY.trim(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'PageTurner Sanctuary', email: senderEmail },
+          to: [{ email: toEmail, name: username || toEmail }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        return { success: true, messageId: data.messageId, provider: 'brevo', previewUrl: null, memberId, sentTo: toEmail };
+      }
+      const errTxt = await resp.text().catch(() => '');
+      console.warn(`[Email Service] Brevo HTTP ${resp.status}: ${errTxt}`);
+    }
+
     if (process.env.RESEND_API_KEY) {
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',

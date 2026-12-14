@@ -871,9 +871,11 @@ router.post('/users/:id/welcome-email', async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
+      fallback: Boolean(emailSent.fallback),
+      provider: emailSent.provider || 'smtp',
       message: emailSent.fallback
-        ? 'Welcome email queued (SMTP blocked by host; preview generated).'
-        : 'The mail server accepted the welcome email.',
+        ? 'Preview generated only: Render free tier blocks SMTP. Add BREVO_API_KEY in Render to deliver to Gmail.'
+        : 'Welcome email sent to inbox.',
       previewUrl: emailSent.previewUrl || null,
     });
   } catch (error) {
