@@ -9,8 +9,8 @@ const transactionSchema = mongoose.Schema(
     },
     provider: {
       type: String,
-      enum: ['stripe', 'razorpay', 'sandbox'],
-      default: 'sandbox',
+      enum: ['razorpay', 'sandbox'],
+      default: 'razorpay',
     },
     sessionId: {
       type: String,

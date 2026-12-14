@@ -74,8 +74,6 @@ const userSchema = mongoose.Schema(
       enum: ['monthly', 'annual'],
       default: 'monthly',
     },
-    stripeCustomerId: { type: String, default: '' },
-    stripeSubscriptionId: { type: String, default: '' },
     currentPeriodEnd: { type: Date, default: null },
     aiQueriesToday: { type: Number, default: 0 },
     aiQueriesResetAt: { type: Date, default: Date.now },

@@ -186,7 +186,6 @@ router.get('/', async (request, response, next) => {
       }
     }
 
-    const [count, categories] = await Promise.all([Book.countDocuments(query), Book.distinct('category')]);
     const discovery = request.query.view === 'discovery';
     const result = Book.find(query).skip(skip).limit(limit).sort({ ...sortOptions, _id: 1 });
     if (discovery) {
@@ -194,7 +193,12 @@ router.get('/', async (request, response, next) => {
     } else {
       result.populate('createdBy', 'username email role').populate('reviews.userId', 'username email');
     }
-    const books = await result.lean();
+
+    const [count, categories, books] = await Promise.all([
+      Book.countDocuments(query),
+      Book.distinct('category'),
+      result.lean(),
+    ]);
 
     return response.status(200).json({
       count,

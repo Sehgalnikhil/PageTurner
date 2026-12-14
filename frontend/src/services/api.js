@@ -82,8 +82,42 @@ const CACHEABLE_GET_PREFIXES = [
   '/reader/books',
 ];
 
-const STALE_TIME_MS = 8_000; // Serve from memory in <0.1ms and refresh silently after 8s
-const MAX_AGE_MS = 90_000;
+const STALE_TIME_MS = 15_000; // Serve instantaneously and refresh silently in background after 15s
+const MAX_AGE_MS = 1_800_000; // 30-min persistent SWR window for instant cold-load rendering
+const PERSIST_PREFIX = 'pt_swr_v1:';
+
+function readPersistedCache(key) {
+  try {
+    const raw = localStorage.getItem(PERSIST_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.fetchedAt !== 'number') return null;
+    return { response: { data: parsed.data, status: 200, fromCache: true }, fetchedAt: parsed.fetchedAt };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedCache(key, res) {
+  try {
+    if (!key.endsWith('|') || !res?.data) return; // Persist public/anon responses only
+    const payload = JSON.stringify({ data: res.data, fetchedAt: Date.now() });
+    if (payload.length < 350_000) {
+      localStorage.setItem(PERSIST_PREFIX + key, payload);
+    }
+  } catch { /* ignore quota errors */ }
+}
+
+function clearPersistedCache(rootSegment) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PERSIST_PREFIX) && (!rootSegment || rootSegment === '/admin' || k.slice(PERSIST_PREFIX.length).startsWith(rootSegment))) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch { /* ignore */ }
+}
 
 function buildCacheKey(url, config = {}) {
   const params = config?.params ? JSON.stringify(config.params, Object.keys(config.params).sort()) : '';
@@ -102,6 +136,7 @@ export function invalidateClientCache(url = '') {
   if (!rootSegment || rootSegment === '/admin') {
     responseCache.clear();
     bookDetailCache.clear();
+    clearPersistedCache('');
     return;
   }
   for (const key of responseCache.keys()) {
@@ -109,6 +144,7 @@ export function invalidateClientCache(url = '') {
       responseCache.delete(key);
     }
   }
+  clearPersistedCache(rootSegment);
   if (rootSegment === '/books') {
     bookDetailCache.clear();
   }
@@ -127,7 +163,11 @@ api.get = (url, config = {}) => {
 
   const key = buildCacheKey(url, config);
   const now = Date.now();
-  const cached = responseCache.get(key);
+  let cached = responseCache.get(key);
+  if (!cached) {
+    cached = readPersistedCache(key);
+    if (cached) responseCache.set(key, cached);
+  }
 
   if (cached && now - cached.fetchedAt < MAX_AGE_MS) {
     // Stale-while-revalidate: refresh quietly in background if older than STALE_TIME_MS
@@ -135,6 +175,7 @@ api.get = (url, config = {}) => {
       const bgReq = rawGet(url, config)
         .then((res) => {
           responseCache.set(key, { response: res, fetchedAt: Date.now() });
+          writePersistedCache(key, res);
           return res;
         })
         .catch(() => { })
@@ -152,6 +193,7 @@ api.get = (url, config = {}) => {
   const reqPromise = rawGet(url, config)
     .then((res) => {
       responseCache.set(key, { response: res, fetchedAt: Date.now() });
+      writePersistedCache(key, res);
       if (responseCache.size > 250) {
         responseCache.delete(responseCache.keys().next().value);
       }
@@ -366,9 +408,6 @@ export const readerService = {
 export const billingService = {
   getPlans: () => api.get('/billing/plans'),
   getStatus: () => api.get('/billing/status'),
-  createCheckoutSession: (data) => api.post('/billing/create-checkout-session', data),
-  getCheckoutSession: (id) => api.get(`/billing/checkout-session/${encodeURIComponent(id)}`),
-  createPortalSession: (returnUrl) => api.post('/billing/create-portal-session', { returnUrl }),
   cancelSubscription: () => api.post('/billing/cancel'),
   createRazorpayOrder: (data) => api.post('/api/create-order', data),
   verifyRazorpayPayment: (data) => api.post('/api/verify-payment', data),

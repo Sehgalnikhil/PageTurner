@@ -29,14 +29,8 @@ const app = express();
 app.disable('x-powered-by');
 app.set('etag', 'weak');
 
-// Mount Stripe raw-body webhook before JSON parser
-app.use('/billing/webhook', (req, res, next) => billingRoute(req, res, next));
-
 // Body Parsing Middleware (support generous payloads for high-res reader portraits & avatars)
-app.use((req, res, next) => {
-  if (req.originalUrl === '/billing/webhook') return next();
-  return express.json({ limit: '50mb' })(req, res, next);
-});
+app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // CORS Middleware

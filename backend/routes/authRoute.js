@@ -187,7 +187,7 @@ router.put('/avatar', protect, async (req, res) => {
 // @access  Private (Demonstrates Protected Route & JWT verification)
 router.get('/me', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-password -resetPasswordToken -resetPasswordExpires -stripeCustomerId -stripeSubscriptionId -sessionsRevokedAt');
+    const user = await User.findById(req.user._id).select('-password -resetPasswordToken -resetPasswordExpires -sessionsRevokedAt');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }

@@ -33,30 +33,19 @@ const BillingSuccess = ({ canceled = false }) => {
     }
 
     let current = true;
-    let timer;
-    let attempts = 0;
-    setStatus('checking');
-
-    const verify = async () => {
-      try {
-        const { data } = await billingService.getCheckoutSession(sessionId);
+    billingService
+      .getStatus()
+      .then(({ data }) => {
         if (!current) return;
-        if (data.status === 'completed') {
-          setStatus('completed');
-        } else if (data.status === 'pending' && ++attempts < 8) {
-          timer = setTimeout(verify, 2000);
-        } else {
-          setStatus(data.status === 'pending' ? 'pending' : 'failed');
-        }
-      } catch {
+        const active = data?.plan && data.plan !== 'free';
+        setStatus(active ? 'completed' : 'pending');
+      })
+      .catch(() => {
         if (current) setStatus('failed');
-      }
-    };
+      });
 
-    verify();
     return () => {
       current = false;
-      clearTimeout(timer);
     };
   }, [canceled, loading, sessionId, user]);
 

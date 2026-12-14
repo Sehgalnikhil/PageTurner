@@ -232,15 +232,7 @@ const Pricing = () => {
         return;
       }
 
-      const res = await billingService.createCheckoutSession({
-        planId,
-        billingCycle,
-        currency,
-        frontendUrl: window.location.origin,
-      });
-      if (res.data?.checkoutUrl) {
-        window.location.href = res.data.checkoutUrl;
-      }
+      throw new Error('Razorpay checkout is currently unavailable.');
     } catch (err) {
       enqueueSnackbar(
         err?.response?.data?.message || err.customMessage || err.message || 'Could not start checkout session.',

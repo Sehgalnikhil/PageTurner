@@ -1,5 +1,3 @@
-import crypto from 'crypto';
-
 export const PLANS = [
   {
     id: 'free',
@@ -57,10 +55,6 @@ export const PLANS = [
 ];
 
 class PaymentService {
-  isStripeConfigured() {
-    return Boolean(process.env.STRIPE_SECRET_KEY);
-  }
-
   getPlan(planId) {
     return PLANS.find((p) => p.id === planId) || PLANS[0];
   }
@@ -71,113 +65,6 @@ class PaymentService {
       return billingCycle === 'annual' ? plan.annualINR : plan.monthlyINR;
     }
     return billingCycle === 'annual' ? plan.annualUSD : plan.monthlyUSD;
-  }
-
-  /**
-   * Create a Stripe Checkout Session via the Stripe REST API.
-   */
-  async createCheckoutSession({ user, planId, billingCycle = 'monthly', currency = 'INR', frontendUrl }) {
-    const plan = this.getPlan(planId);
-    const amount = this.getPriceAmount(planId, billingCycle, currency);
-    const baseFrontend = frontendUrl || process.env.FRONTEND_URL || 'http://localhost:5173';
-
-    if (this.isStripeConfigured()) {
-      const unitAmount = Math.round(amount * 100);
-      const interval = billingCycle === 'annual' ? 'year' : 'month';
-
-      const params = new URLSearchParams();
-      params.append('mode', 'subscription');
-      params.append('customer_email', user.email);
-      params.append(
-        'success_url',
-        `${baseFrontend}/billing/success?session_id={CHECKOUT_SESSION_ID}&plan=${plan.id}&cycle=${billingCycle}`
-      );
-      params.append('cancel_url', `${baseFrontend}/billing/cancel`);
-      params.append('line_items[0][price_data][currency]', currency.toLowerCase());
-      params.append('line_items[0][price_data][product_data][name]', `PageTurner ${plan.name}`);
-      params.append('line_items[0][price_data][product_data][description]', plan.tagline);
-      params.append('line_items[0][price_data][unit_amount]', String(unitAmount));
-      params.append('line_items[0][price_data][recurring][interval]', interval);
-      params.append('line_items[0][quantity]', '1');
-      params.append('metadata[userId]', String(user._id));
-      params.append('metadata[planId]', plan.id);
-      params.append('metadata[billingCycle]', billingCycle);
-
-      const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: params,
-      });
-
-      if (!resp.ok) {
-        const errText = await resp.text();
-        throw new Error(`Stripe Checkout error (${resp.status}): ${errText}`);
-      }
-
-      const session = await resp.json();
-      return {
-        provider: 'stripe',
-        sessionId: session.id,
-        checkoutUrl: session.url,
-        amount,
-        currency,
-      };
-    }
-
-    throw new Error('Stripe checkout is unavailable.');
-  }
-
-  /**
-   * Create a Stripe Customer Portal Session for self-serve billing management.
-   */
-  async createPortalSession({ customerId, returnUrl }) {
-    if (!this.isStripeConfigured() || !customerId) {
-      return {
-        provider: 'sandbox',
-        url: returnUrl || 'http://localhost:5173/pricing',
-      };
-    }
-
-    const params = new URLSearchParams();
-    params.append('customer', customerId);
-    params.append('return_url', returnUrl || 'http://localhost:5173/pricing');
-
-    const resp = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: params,
-    });
-
-    if (!resp.ok) {
-      const errText = await resp.text();
-      throw new Error(`Stripe Portal error (${resp.status}): ${errText}`);
-    }
-
-    const portal = await resp.json();
-    return { provider: 'stripe', url: portal.url };
-  }
-
-  /**
-   * Verify Stripe webhook signature using HMAC-SHA256.
-   */
-  verifyStripeSignature(rawBody, signatureHeader, webhookSecret) {
-    if (!signatureHeader || !webhookSecret) return false;
-    const parts = signatureHeader.split(',').reduce((acc, item) => {
-      const [k, v] = item.split('=');
-      acc[k] = v;
-      return acc;
-    }, {});
-
-    if (!parts.t || !/^[a-f0-9]{64}$/i.test(parts.v1 || '')) return false;
-    const payload = `${parts.t}.${rawBody}`;
-    const expected = crypto.createHmac('sha256', webhookSecret).update(payload).digest('hex');
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts.v1));
   }
 }
 

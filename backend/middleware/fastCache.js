@@ -9,12 +9,12 @@ const MAX_ENTRIES = 400;
 const cache = new Map(); // key -> { body, gzipBody, contentType, status, etag, expiresAt }
 
 const PREFIX_TTLS = [
-  { prefix: '/books', ttlMs: 45_000 },
-  { prefix: '/community', ttlMs: 25_000 },
-  { prefix: '/admin/announcement/public', ttlMs: 60_000 },
-  { prefix: '/billing/plans', ttlMs: 120_000 },
-  { prefix: '/system/info', ttlMs: 30_000 },
-  { prefix: '/reader/books', ttlMs: 60_000 },
+  { prefix: '/books', ttlMs: 300_000 },
+  { prefix: '/community', ttlMs: 120_000 },
+  { prefix: '/admin/announcement/public', ttlMs: 300_000 },
+  { prefix: '/billing/plans', ttlMs: 600_000 },
+  { prefix: '/system/info', ttlMs: 60_000 },
+  { prefix: '/reader/books', ttlMs: 180_000 },
 ];
 
 const NO_CACHE_PREFIXES = [
@@ -89,7 +89,7 @@ export function fastCacheMiddleware(req, res, next) {
 
     res.setHeader('Content-Type', cached.contentType);
     res.setHeader('ETag', cached.etag);
-    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
     res.setHeader('X-Cache', 'HIT');
 
     const acceptEncoding = req.headers['accept-encoding'] || '';
